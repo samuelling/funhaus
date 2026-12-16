@@ -1,7 +1,9 @@
 # Funhaus
 
-A walkable, real-time ray-traced octagonal room lined with mirrors. Each wall is modeled as 6 mm soda-lime glass over a silver backing: front-face Fresnel reflection, iron absorption along the slanted path through the glass, silver reflectance, and the internal bounces between them. Successive images dim and turn green, and a small flatness error warps the deep reflections.
+A walkable, real-time ray-traced octagonal room with mirrored walls, floor and ceiling. Each wall is modeled as 6 mm soda-lime glass over a silver backing: front-face Fresnel reflection, iron absorption along the slanted path through the glass, silver reflectance, and the internal bounces between them. Successive images dim and turn green, and a small flatness error warps the deep reflections.
 
 The Sides control shows why an octagon's reflections tear at the corners. Only 3- and 4-sided rooms tile into a seamless kaleidoscope, because their corner angles divide 180°.
+
+You walk as a figure wearing an old CRT television for a head. The screen can show color bars, your camera, a video file, or video feedback of your own view, and it appears in every reflection (mirror-reversed in odd-numbered ones). The camera needs a normal web page (linglab.org); embedded viewers that block camera access can use a video file instead.
 
 Live at https://linglab.org/funhaus/
