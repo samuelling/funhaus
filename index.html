@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets with robot boxing arms that can knock other carts over, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -29,7 +29,7 @@ body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
 #spp{font-size:13px;color:var(--dim);text-shadow:0 1px 6px #000;white-space:nowrap}
 </style>
 <canvas id="c"></canvas>
-<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
+<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
 
 <style>
 #joy{position:fixed;left:18px;bottom:calc(var(--ph,120px) + 16px);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
@@ -71,6 +71,11 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 #chatf{display:flex;gap:5px;pointer-events:auto}
 #chatin{flex:1;font-size:16px;padding:6px 11px;border-radius:999px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #chatf button{background:rgba(0,0,0,.55)}
+#fight{position:fixed;right:14px;top:38%;display:none;flex-direction:column;gap:12px}
+#fight button{width:58px;height:58px;border-radius:50%;font-size:16px;font-weight:700;background:rgba(0,0,0,.45);border-color:rgba(255,120,90,.6);touch-action:none}
+#fight button:active{background:rgba(255,120,90,.55)}
+@media (pointer:coarse){#fight{display:flex}}
+#standbtn{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;padding:12px 26px;background:var(--acc);color:#04201a;border-color:var(--acc);box-shadow:0 4px 30px rgba(0,0,0,.6)}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap;text-shadow:0 1px 5px #000,0 0 2px #000;will-change:transform}
 .tag b{display:block;font-weight:600}
@@ -95,6 +100,8 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 </style>
 <div id="tags"></div>
 <div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button>Send</button></form></div>
+<div id="fight"><button id="punchl" aria-label="Punch with the left arm">L</button><button id="punchr" aria-label="Punch with the right arm">R</button></div>
+<button id="standbtn" hidden>Stand up</button>
 <div id="joy"><div id="knob"></div></div>
 <section id="panel">
   <div class="row seg" id="room"><span>Room</span><button data-room="oct">Octagon</button><button data-room="ball">Mirror ball</button><button data-room="screens">Screen room</button></div>
@@ -179,12 +186,18 @@ float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
   return tN;
 }
 // carts: one column of uScene per cart. row 0 (x,z,forward x,forward z), row 1 (kind,feed mode,feed slot,sets),
-// rows 2-7 set position and style, 8-13 half sizes, 14-19 facing (cos,sin)
-vec2 gAP,gAF;int gAK,gTN,gAFM,gFM;float gASlot,gSlot;
+// rows 2-7 set position and style, 8-13 half sizes, 14-19 facing (cos,sin), 20 (tilt, fall direction x,z, 0), 21 (left and right arm reach)
+vec2 gAP,gAF;int gAK,gTN,gAFM,gFM;float gASlot,gSlot,gTl,gEL,gER;
 vec4 gT0[6],gT1[6],gT2[6];
+mat3 gR,gRi;vec3 gPiv;
+mat3 rotAxis(vec3 a,float t){float c=cos(t),s=sin(t),k=1.-c;
+  return mat3(c+k*a.x*a.x,k*a.x*a.y+s*a.z,k*a.x*a.z-s*a.y, k*a.y*a.x-s*a.z,c+k*a.y*a.y,k*a.y*a.z+s*a.x, k*a.z*a.x+s*a.y,k*a.z*a.y-s*a.x,c+k*a.z*a.z);}
 void loadAv(int a){
-  vec4 A=texelFetch(uScene,ivec2(a,0),0),B=texelFetch(uScene,ivec2(a,1),0);
+  vec4 A=texelFetch(uScene,ivec2(a,0),0),B=texelFetch(uScene,ivec2(a,1),0),C=texelFetch(uScene,ivec2(a,20),0),E=texelFetch(uScene,ivec2(a,21),0);
   gAP=A.xy;gAF=A.zw;gAK=int(B.x+0.5);gAFM=int(floor(B.y+0.5));gASlot=B.z;gTN=int(B.w+0.5);
+  gTl=C.x;gEL=E.x;gER=E.y;
+  // a knocked cart tips over the bottom edge on the side it was hit toward
+  if(abs(gTl)>1e-4){vec3 fd=vec3(C.y,0.,C.z);gR=rotAxis(vec3(fd.z,0.,-fd.x),gTl);gRi=transpose(gR);gPiv=vec3(gAP.x,0.,gAP.y)+fd*0.34*sign(gTl);}
   for(int i=0;i<6;i++){if(i>=gTN)break;gT0[i]=texelFetch(uScene,ivec2(a,2+i),0);gT1[i]=texelFetch(uScene,ivec2(a,8+i),0);gT2[i]=texelFetch(uScene,ivec2(a,14+i),0);}
 }
 vec3 bR(){return vec3(-gAF.y,0.,gAF.x);}
@@ -283,9 +296,25 @@ vec2 sdCart(vec3 p){
   float wheel=length(vec3(abs(p.x)-0.36,p.y-0.035,abs(p.z)-0.28))-0.035;
   return opU(vec2(min(sh,post),12.),vec2(wheel,11.));
 }
+// robot boxing arms bolted to the cart's top shelf; reach 0 is the guard, 1 a full punch
+float sdCap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r;}
+vec2 sdArms(vec3 lp){
+  vec2 res=vec2(1e9,0.);
+  for(int i=0;i<2;i++){
+    float sx=i==0?-1.:1.,e=i==0?gEL:gER;
+    vec3 mt=vec3(0.36*sx,0.70,0.02),sh=vec3(0.44*sx,0.80,0.02);
+    vec3 el=mix(vec3(0.52*sx,0.62,0.20),vec3(0.38*sx,0.86,0.44),e);
+    vec3 fi=mix(vec3(0.36*sx,0.94,0.36),vec3(0.20*sx,0.97,0.82),e);
+    float arm=min(min(sdCap(lp,sh,el,0.03),sdCap(lp,el,fi,0.026)),sdCap(lp,mt,sh,0.022));
+    float jt=min(length(lp-sh)-0.048,length(lp-el)-0.04);
+    vec3 g=lp-fi;float glv=max(length(g*vec3(1.,1.,0.82))-0.08,-g.z-0.07);
+    res=opU(res,vec2(arm,3.));res=opU(res,vec2(jt,11.));res=opU(res,vec2(glv,6.));
+  }
+  return res;
+}
 vec2 mapAv(vec3 p,bool detail){
   vec3 o=p-bP();vec3 lp=vec3(dot(o,bR()),o.y,dot(o,bF()));
-  vec2 res=sdCart(lp);
+  vec2 res=opU(sdCart(lp),sdArms(lp));
   if(detail){gTV=-1;gLP=lp;}
   for(int i=0;i<6;i++){
     if(i>=gTN)break;
@@ -305,7 +334,7 @@ vec3 avNormal(vec3 p){
 float hitAvatar(vec3 ro,vec3 rd,float tmax,int steps,bool detail){
   vec3 r=bR(),f=bF(),o=ro-bP();
   vec3 lo=vec3(dot(o,r),o.y,dot(o,f)),ld=vec3(dot(rd,r),rd.y,dot(rd,f));
-  vec3 m=1./(ld+vec3(1e-9)),bc=vec3(0.,1.08,0.),bh=vec3(0.62,1.1,0.58);
+  vec3 m=1./(ld+vec3(1e-9)),bc=vec3(0.,1.08,0.13),bh=vec3(0.64,1.1,0.72);
   vec3 t1=(bc-bh-lo)*m,t2=(bc+bh-lo)*m,tmn=min(t1,t2),tmx=max(t1,t2);
   float tn=max(max(tmn.x,tmn.y),tmn.z),tf=min(min(tmx.x,tmx.y),tmx.z);
   if(tf<0.||tn>tf||tn>tmax)return -1.;
@@ -382,11 +411,13 @@ float hitAvs(vec3 ro,vec3 rd,float tmax,int steps,bool detail,bool skip0,out boo
   float best=-1.;int bi=-1;pil=false;pn=vec3(0.,1.,0.);
   for(int a=0;a<8;a++){
     if(a>=uNAv)break;if(a==0&&skip0)continue;
-    loadAv(a);float h;
-    if(gAK==1){vec3 n;h=iPillar(ro,rd,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=n;}}
-    else{h=hitAvatar(ro,rd,tmax,steps,false);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=false;}}
+    loadAv(a);float h;vec3 o=ro,d=rd;bool tl=abs(gTl)>1e-4;
+    if(tl){o=gPiv+gRi*(ro-gPiv);d=gRi*rd;}   // trace a tipped cart in its own upright frame
+    if(gAK==1){vec3 n;h=iPillar(o,d,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=tl?gR*n:n;}}
+    else{h=hitAvatar(o,d,tmax,steps,false);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=false;}}
   }
-  if(bi>=0&&detail){loadAv(bi);gFM=gAFM;gSlot=gASlot;if(!pil){vec3 p=ro+rd*best;gMat=mapAv(p,true).y;gWN=avNormal(p);}}
+  if(bi>=0&&detail){loadAv(bi);gFM=gAFM;gSlot=gASlot;
+    if(!pil){bool tl=abs(gTl)>1e-4;vec3 o=tl?gPiv+gRi*(ro-gPiv):ro,d=tl?gRi*rd:rd,p=o+d*best;gMat=mapAv(p,true).y;gWN=avNormal(p);if(tl)gWN=gR*gWN;}}
   return best;
 }
 vec3 feedCol(vec2 uv,float sa);
@@ -652,7 +683,7 @@ const cv=document.getElementById('c');
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,xrCompatible:true});
 const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
-if(coarse)$('hint').textContent='Drag to look · joystick to walk';
+if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
 const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5};
 const SL=[
@@ -1183,7 +1214,9 @@ function frame(now){
   if(keys.has('d'))mr+=1;if(keys.has('a'))mr-=1;
   if(keys.has('arrowleft')){cam.yaw-=1.6*dt;dirty=true;}if(keys.has('arrowright')){cam.yaw+=1.6*dt;dirty=true;}
   mf-=jv[1];mr+=jv[0];
+  if(me.state!=='up'){mf=0;mr=0;}
   if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.x+=(sy*mf+cy*mr)*sp;cam.z+=(-cy*mf+sy*mr)*sp;dirty=true;}
+  boxTick(dt);
   collide();
   netTick(now,dt);
   audioTick();
@@ -1201,7 +1234,7 @@ function frame(now){
 }
 function draw(blend,xr){
   const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
-  const f=[cp*sy,sp,-cp*cy],r=[cy,0,sy],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+  let f=[cp*sy,sp,-cp*cy],r=[cy,0,sy],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
   const bf=[sy,0,-cy];
   const src=tex[ping],dst=fbo[1-ping];
   if(!xr){gl.bindFramebuffer(gl.FRAMEBUFFER,dst);gl.viewport(0,0,W,H);}
@@ -1221,6 +1254,10 @@ function draw(blend,xr){
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
     for(let k=0;k<40;k++){q=[tg[0]-f[0]*dist,tg[1]-f[1]*dist,tg[2]-f[2]*dist];if(inside(q))break;dist*=0.92;}
     eye=q;skip=0;
+  }
+  if(!xr&&skip&&Math.abs(me.tilt)>1e-4){
+    const pv=[cam.x+me.fd[0]*0.34*Math.sign(me.tilt),0,cam.z+me.fd[1]*0.34*Math.sign(me.tilt)],rel=tiltRot([eye[0]-pv[0],eye[1],eye[2]-pv[2]],me.fd,me.tilt);
+    eye=[pv[0]+rel[0],rel[1],pv[2]+rel[2]];f=tiltRot(f,me.fd,me.tilt);r=tiltRot(r,me.fd,me.tilt);u=tiltRot(u,me.fd,me.tilt);
   }
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   gl.uniform1i(U.uWallKind,P.walls==='panel'?1:0);
@@ -1269,13 +1306,14 @@ function cartTVs(x,z,yaw,cart){
   }
   return out;
 }
-const SC_W=8,SC_H=20,scData=new Float32Array(SC_W*SC_H*4);
+const SC_W=8,SC_H=22,scData=new Float32Array(SC_W*SC_H*4);
 const sceneTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,sceneTex);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,SC_W,SC_H,0,gl.RGBA,gl.FLOAT,null);
 for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-function putAv(i,x,z,yaw,kind,fm,slot,cart){
+function putAv(i,x,z,yaw,kind,fm,slot,cart,tilt,fd,eL,eR){
   const o=row=>(row*SC_W+i)*4,tvs=kind===1?[]:cartTVs(x,z,yaw,cart);
   scData.set([x,z,Math.sin(yaw),-Math.cos(yaw)],o(0));
+  const fl=Math.hypot(fd[0],fd[1])||1;scData.set([tilt,fd[0]/fl,fd[1]/fl,0],o(20));scData.set([eL,eR,0,0],o(21));
   scData.set([kind,fm,slot,tvs.length],o(1));
   tvs.forEach((t,j)=>{scData.set([t.p[0],t.p[1],t.p[2],t.k],o(2+j));scData.set([t.h[0],t.h[1],t.h[2],0],o(8+j));scData.set([Math.cos(t.a),Math.sin(t.a),0,0],o(14+j));});
 }
@@ -1283,8 +1321,10 @@ const peers=new Map();
 function peerMode(p){const s=p.st&&p.st.scr;return s==='off'?-1:(s==='live'||s==='fb')&&p.vidOk?1:0;}
 function fillScene(fm){
   let i=0;
-  if(P.you)putAv(i++,cam.x,cam.z,cam.yaw,P.av==='pillar'?1:0,fm,0,myCart);
-  for(const p of peers.values()){if(i>=SC_W)break;if(!p.st)continue;putAv(i++,p.dx,p.dz,p.dyaw,p.cart&&p.cart.av==='pillar'?1:0,peerMode(p),p.slot,p.cart);}
+  const t=performance.now()/1000;
+  if(P.you)putAv(i++,cam.x,cam.z,cam.yaw,P.av==='pillar'?1:0,fm,0,myCart,me.tilt,me.fd,reach(t-me.pl),reach(t-me.pr));
+  for(const p of peers.values()){if(i>=SC_W)break;if(!p.st)continue;
+    putAv(i++,p.dx,p.dz,p.dyaw,p.cart&&p.cart.av==='pillar'?1:0,peerMode(p),p.slot,p.cart,p.dtilt||0,p.fd||[0,1],reach(t-(p.pl||-9)),reach(t-(p.pr||-9)));}
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,sceneTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,SC_W,SC_H,gl.RGBA,gl.FLOAT,scData);gl.activeTexture(gl.TEXTURE0);
   return i;
 }
@@ -1384,9 +1424,11 @@ function onNet(m){
       netUI();break;
     case 'hello':{const q=p||addPeer({id:m.from},false);const isNew=!q.name;q.name=m.name;q.cart=m.cart;q.nameEl.textContent=q.name;if(isNew)chatLine('',q.name+' joined.',true);netUI();dirty=true;break;}
     case 'cart':if(p){p.cart=m.cart;dirty=true;}break;
-    case 'st':{const q=p||addPeer({id:m.from},false);const first=!q.st;q.st={x:m.x,z:m.z,yaw:m.yaw,scr:m.scr};if(first){q.dx=m.x;q.dz=m.z;q.dyaw=m.yaw;}dirty=true;break;}
+    case 'st':{const q=p||addPeer({id:m.from},false);const first=!q.st;q.st={x:m.x,z:m.z,yaw:m.yaw,scr:m.scr,tilt:m.tilt||0,fx:m.fx||0,fz:m.fz||0};if(first){q.dx=m.x;q.dz=m.z;q.dyaw=m.yaw;}dirty=true;break;}
     case 'chat':if(p){chatLine(p.name||'Guest',m.text);p.say=m.text;p.sayUntil=performance.now()+12000;p.sayEl.textContent=m.text;}break;
     case 'cfg':applyCfg(m.cfg);break;
+    case 'punch':if(p){p[m.s==='r'?'pr':'pl']=performance.now()/1000;dirty=true;}break;
+    case 'hit':onHit(m.from,m.dx,m.dz);break;
     case 'sig':onSig(m.from,m.data);break;
     case 'leave':if(p){chatLine('',(p.name||'Someone')+' left.',true);dropPeer(m.from);netUI();}break;
   }
@@ -1527,9 +1569,10 @@ netUI();
 function netTick(now,dt){
   if(!online)return;
   if(now-lastSendT>100){
-    const st={x:Math.round(cam.x*1000)/1000,z:Math.round(cam.z*1000)/1000,yaw:Math.round(cam.yaw*1000)/1000,scr:scrNow()};
+    const st={x:Math.round(cam.x*1000)/1000,z:Math.round(cam.z*1000)/1000,yaw:Math.round(cam.yaw*1000)/1000,scr:scrNow(),
+      tilt:Math.round(me.tilt*100)/100,fx:Math.round(me.fd[0]*100)/100,fz:Math.round(me.fd[1]*100)/100};
     const L=lastSent;
-    if(!L||Math.abs(st.x-L.x)>0.01||Math.abs(st.z-L.z)>0.01||Math.abs(st.yaw-L.yaw)>0.01||st.scr!==L.scr){send({t:'st',...st});lastSent=st;lastSendT=now;if(!L||st.scr!==L.scr)attachAll();}
+    if(!L||Math.abs(st.x-L.x)>0.01||Math.abs(st.z-L.z)>0.01||Math.abs(st.yaw-L.yaw)>0.01||st.scr!==L.scr||Math.abs(st.tilt-L.tilt)>=0.01){send({t:'st',...st});lastSent=st;lastSendT=now;if(!L||st.scr!==L.scr)attachAll();}
     const cs=JSON.stringify(cfgNow());
     if(cs!==cfgStr){cfgStr=cs;clearTimeout(cfgT);cfgT=setTimeout(()=>send({t:'cfg',cfg:cfgNow()}),250);}
     const ca=JSON.stringify(cartMsg());if(ca!==cartStr){cartStr=ca;send({t:'cart',cart:cartMsg()});}
@@ -1552,7 +1595,9 @@ function netAfterDraw(now){
   for(const p of peers.values()){
     if(!p.st||!v||xrSession){p.tag.hidden=true;continue;}
     if(p.sayUntil&&now>p.sayUntil){p.sayUntil=0;p.sayEl.textContent='';}
-    const top=p.cart&&p.cart.av==='pillar'?2.45:2.05,d=[p.dx-v.eye[0],top-v.eye[1],p.dz-v.eye[2]],z=d[0]*v.f[0]+d[1]*v.f[1]+d[2]*v.f[2];
+    const top=p.cart&&p.cart.av==='pillar'?2.45:2.05,tl=p.dtilt||0,fd=p.fd||[0,1];let q=[p.dx,top,p.dz];
+    if(Math.abs(tl)>1e-3){const sg=Math.sign(tl),pv=[p.dx+fd[0]*0.34*sg,p.dz+fd[1]*0.34*sg],rel=tiltRot([p.dx-pv[0],top,p.dz-pv[1]],fd,tl);q=[pv[0]+rel[0],Math.max(0.5,rel[1]),pv[1]+rel[2]];}
+    const d=[q[0]-v.eye[0],q[1]-v.eye[1],q[2]-v.eye[2]],z=d[0]*v.f[0]+d[1]*v.f[1]+d[2]*v.f[2];
     if(z<0.3){p.tag.hidden=true;continue;}
     const sx=(d[0]*v.r[0]+d[1]*v.r[1]+d[2]*v.r[2])/(z*2*v.tan),sy=(d[0]*v.u[0]+d[1]*v.u[1]+d[2]*v.u[2])/(z*2*v.tan);
     const x=cw/2+sx*ch,y=ch/2-sy*ch;
@@ -1574,6 +1619,102 @@ function netAfterDraw(now){
     if(outTrack&&outTrack.requestFrame)outTrack.requestFrame();
   }
 }
+// ---------------- boxing: robot arms, knockback, falling over and standing back up ----------------
+// A punch takes 0.3 s: out in 0.1 s, held, back by 0.3 s. A glove that reaches another cart at full stretch lands:
+// the puncher tells that person (only they decide what happens to their own cart). Each landed punch shoves the
+// cart and fills its wobble; a full wobble (about three quick hits) tips it over. Its owner stands it back up.
+const PUNCH=0.3,REACH_AT=0.1;
+const reach=t=>t<0||t>PUNCH?0:t<REACH_AT?Math.sin(t/REACH_AT*Math.PI/2):t<0.16?1:Math.cos((t-0.16)/(PUNCH-0.16)*Math.PI/2);
+const me={pl:-9,pr:-9,bal:0,vx:0,vz:0,tilt:0,tv:0,fd:[0,1],state:'up',wob:0,wobT:-9,downAt:0,checkL:false,checkR:false};
+const nowS=()=>performance.now()/1000;
+function punch(side){
+  if(me.state!=='up'||P.av==='pillar')return;
+  const t=nowS(),k=side==='r'?'pr':'pl';
+  if(t-me[k]<PUNCH+0.05)return;
+  me[k]=t;me[side==='r'?'checkR':'checkL']=true;dirty=true;
+  if(online)send({t:'punch',s:side});
+  whoosh();
+}
+// where your glove is at full reach, in the room
+function gloveAt(side){const sx=side==='r'?1:-1,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),lx=0.20*sx,lz=0.82;return [cam.x+lx*cy+lz*sy,cam.z+lx*sy-lz*cy];}
+function checkLanded(side){
+  const g=gloveAt(side);let best=null,bd=1e9;
+  for(const p of peers.values()){
+    if(!p.st||(p.cart&&p.cart.av==='pillar')||Math.abs(p.dtilt||0)>0.6)continue;
+    const d=Math.hypot(g[0]-p.dx,g[1]-p.dz);if(d<0.56&&d<bd){bd=d;best=p;}
+  }
+  if(!best)return;
+  let dx=best.dx-cam.x,dz=best.dz-cam.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  send({t:'hit',to:best.id,dx:Math.round(dx*1000)/1000,dz:Math.round(dz*1000)/1000});
+  best.dtilt=(best.dtilt||0)+0.12;best.fd=[dx,dz];   // a little give right away; their own state follows
+  clank(best.dx,best.dz,false);
+}
+function onHit(from,dx,dz){
+  const p=peers.get(from);
+  if(!p||!p.st||me.state!=='up'||P.av==='pillar')return;
+  if(Math.hypot(p.dx-cam.x,p.dz-cam.z)>2)return;                 // too far away to have reached
+  const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  me.vx+=dx*1.7;me.vz+=dz*1.7;me.bal+=0.36;me.fd=[dx,dz];
+  me.wob=0.10+me.bal*0.16;me.wobT=nowS();clank(cam.x,cam.z,false);
+  if(me.bal>=1){me.state='falling';me.tv=1.2;me.tilt=Math.max(me.tilt,0.1);
+    chatLine('',`${p.name||'Someone'} knocked you over. Press Space or Stand up to get back up.`,true);}
+  dirty=true;
+}
+function standUp(){if(me.state==='down'){me.state='rising';dirty=true;}}
+// each frame: knockback slides, the wobble rings down, a falling cart speeds up until it lands on its side
+function boxTick(dt){
+  const t=nowS();
+  if(me.checkL&&t-me.pl>=REACH_AT){me.checkL=false;if(online)checkLanded('l');}
+  if(me.checkR&&t-me.pr>=REACH_AT){me.checkR=false;if(online)checkLanded('r');}
+  if(Math.abs(me.vx)+Math.abs(me.vz)>1e-3){cam.x+=me.vx*dt;cam.z+=me.vz*dt;const f=Math.exp(-6*dt);me.vx*=f;me.vz*=f;dirty=true;}
+  if(me.state==='up'){
+    me.bal=Math.max(0,me.bal-0.22*dt);
+    const a=t-me.wobT,w=a<3?me.wob*Math.exp(-3*a)*Math.sin(11*a):0;
+    if(w||me.tilt){me.tilt=w;dirty=true;}
+  }else if(me.state==='falling'){
+    me.tv+=7*Math.cos(Math.min(me.tilt,1.5)*0.5)*dt;me.tilt+=me.tv*dt;
+    if(me.tilt>=Math.PI/2){me.tilt=Math.PI/2;me.state='down';me.downAt=t;clank(cam.x+me.fd[0]*1.1,cam.z+me.fd[1]*1.1,true);}
+    dirty=true;
+  }else if(me.state==='down'){if(t-me.downAt>15)standUp();}
+  else if(me.state==='rising'){me.tilt-=1.9*dt;if(me.tilt<=0){me.tilt=0;me.state='up';me.bal=0;me.wob=0.05;me.wobT=t;}dirty=true;}
+  $('standbtn').hidden=me.state!=='down';
+  for(const p of peers.values()){
+    for(const k of ['pl','pr'])if(p[k]&&t-p[k]<PUNCH+0.05)dirty=true;
+    const tt=p.st?(p.st.tilt||0):0,cur=p.dtilt||0;
+    if(Math.abs(tt-cur)>1e-3){p.dtilt=cur+(tt-cur)*Math.min(1,dt*12);dirty=true;}
+    if(p.st&&p.st.fx!=null&&(p.st.fx||p.st.fz))p.fd=[p.st.fx,p.st.fz];
+    const down=tt>1.4;if(down&&!p.wasDown)chatLine('',(p.name||'Someone')+' is down.',true);p.wasDown=down;
+  }
+}
+// sounds: a swish for a swing, a metal clank where a glove lands, a crash when a cart hits the floor
+function whoosh(){
+  if(!actx||!soundOn)return;const t=actx.currentTime,n=actx.createBufferSource(),b=actx.createBuffer(1,actx.sampleRate*0.25|0,actx.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length);
+  n.buffer=b;const f=actx.createBiquadFilter();f.type='bandpass';f.Q.value=1.2;f.frequency.setValueAtTime(500,t);f.frequency.exponentialRampToValueAtTime(2200,t+0.2);
+  const g=actx.createGain();g.gain.value=0.05;n.connect(f);f.connect(g);g.connect(master);n.start(t);
+}
+function clank(x,z,big){
+  if(!actx||!soundOn)return;const t=actx.currentTime,sr=actx.sampleRate,len=(big?0.9:0.35)*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
+  // a few inharmonic modes of a struck steel panel, plus a thud
+  const modes=big?[97,173,231,412,655,1290]:[310,540,890,1470,2330];
+  for(let i=0;i<len;i++){const s=i/sr;let v=0;for(let k=0;k<modes.length;k++)v+=Math.sin(2*Math.PI*modes[k]*s+k)*Math.exp(-s*(big?5:11)*(1+k*0.35))/(1+k*0.4);
+    v+=(Math.random()*2-1)*Math.exp(-s*(big?18:40))*(big?0.9:0.5)+Math.sin(2*Math.PI*(big?55:90)*s)*Math.exp(-s*(big?9:22))*0.8;d[i]=v*0.3;}
+  const n=actx.createBufferSource();n.buffer=b;const pan=actx.createPanner();Object.assign(pan,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1,rolloffFactor:1});
+  setP3(pan,x,big?0.3:1.0,z);const g=actx.createGain();g.gain.value=big?0.8:0.6;n.connect(g);g.connect(pan);pan.connect(master);
+  const sd=actx.createGain();sd.gain.value=0.4;g.connect(sd);sd.connect(conv[0]);sd.connect(conv[1]);n.start(t);
+}
+// rotate a point or direction by a cart's tilt (Rodrigues, about the horizontal axis square to the fall)
+function tiltRot(v,fd,a){const ax=[fd[1],0,-fd[0]],c=Math.cos(a),s=Math.sin(a),d=ax[0]*v[0]+ax[2]*v[2];
+  const cr=[ax[1]*v[2]-ax[2]*v[1],ax[2]*v[0]-ax[0]*v[2],ax[0]*v[1]-ax[1]*v[0]];
+  return [v[0]*c+cr[0]*s+ax[0]*d*(1-c),v[1]*c+cr[1]*s+ax[1]*d*(1-c),v[2]*c+cr[2]*s+ax[2]*d*(1-c)];}
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,select,textarea')||e.repeat)return;
+  const k=e.key.toLowerCase();
+  if(k==='q')punch('l');else if(k==='e')punch('r');
+  else if(k===' '){e.preventDefault();standUp();}
+});
+for(const [id,side] of [['punchl','l'],['punchr','r']])$(id).addEventListener('pointerdown',e=>{e.preventDefault();punch(side);});
+$('standbtn').addEventListener('click',standUp);
 // ---------------- WebXR ----------------
 let xrSession=null,xrRef=null,xrYaw=0,xrOff=null,xrFloor=0,xrTurnLatch=false,xrLast=0;
 function inv4(m){const a=m,o=new Float32Array(16);
@@ -1611,8 +1752,11 @@ function onXRFrame(t,frame){
   for(const src of s.inputSources){
     const gp=src.gamepad;if(!gp||gp.axes.length<2)continue;
     const ax=gp.axes.length>=4?gp.axes[2]:gp.axes[0],ay=gp.axes.length>=4?gp.axes[3]:gp.axes[1];
+    const trig=gp.buttons[0]&&gp.buttons[0].pressed;
+    if(trig&&!src._trig){if(me.state==='down')standUp();else punch(src.handedness==='right'?'r':'l');}
+    src._trig=trig;
     if(src.handedness==='left'){
-      if(Math.hypot(ax,ay)>0.15){const wy=yawRef+xrYaw,sp=1.4*dt;xrOff[0]+=(Math.sin(wy)*-ay+Math.cos(wy)*ax)*sp;xrOff[1]+=(-Math.cos(wy)*-ay+Math.sin(wy)*ax)*sp;}
+      if(Math.hypot(ax,ay)>0.15&&me.state==='up'){const wy=yawRef+xrYaw,sp=1.4*dt;xrOff[0]+=(Math.sin(wy)*-ay+Math.cos(wy)*ax)*sp;xrOff[1]+=(-Math.cos(wy)*-ay+Math.sin(wy)*ax)*sp;}
     }else if(src.handedness==='right'){
       if(Math.abs(ax)>0.7&&!xrTurnLatch){xrTurnLatch=true;const h0=rotY(xrYaw,hp.x,hp.z),hw=[h0[0]+xrOff[0],h0[1]+xrOff[1]];
         xrYaw+=ax>0?Math.PI/6:-Math.PI/6;const h1=rotY(xrYaw,hp.x,hp.z);xrOff=[hw[0]-h1[0],hw[1]-h1[1]];}
@@ -1621,6 +1765,7 @@ function onXRFrame(t,frame){
   }
   const hw=rotY(xrYaw,hp.x,hp.z);cam.x=hw[0]+xrOff[0];cam.z=hw[1]+xrOff[1];cam.yaw=yawRef+xrYaw;cam.pitch=0;
   const bx=cam.x,bz=cam.z;collide();xrOff[0]+=cam.x-bx;xrOff[1]+=cam.z-bz;
+  boxTick(dt);
   netTick(t,dt);
   audioTick();
   if(tv==='cam'||(tv==='file'&&fileKind==='vid'))uploadFeed();

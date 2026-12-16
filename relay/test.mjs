@@ -24,6 +24,12 @@ A.ws.send(JSON.stringify({ t: 'sig', to: wb.id, data: { d: { type: 'offer', sdp:
 ok((await B.next('sig')).data.d.type === 'offer', 'signaling reaches only its target');
 A.ws.send(JSON.stringify({ t: 'cfg', cfg: { room: 'ball', width: 12, evil: 1 } }));
 const cf = await B.next('cfg'); ok(cf.cfg.room === 'ball' && cf.cfg.width === 12 && !('evil' in cf.cfg), 'room settings cleaned and shared');
+B.ws.send(JSON.stringify({ t: 'punch', s: 'r' }));
+ok((await A.next('punch')).s === 'r', 'punch shown to others');
+A.ws.send(JSON.stringify({ t: 'hit', to: wb.id, dx: 0.6, dz: -9 }));
+const hit = await B.next('hit'); ok(hit.from === wa.id && hit.dx === 0.6 && hit.dz === -1, 'hit reaches its target, cleaned');
+B.ws.send(JSON.stringify({ t: 'st', x: 1, z: 2, yaw: 0, scr: 'bars', tilt: 1.57, fx: 0, fz: 1 }));
+const st2 = await A.next('st'); ok(st2.tilt === 1.57 && st2.fz === 1, 'knocked-over state relayed');
 B.ws.close(); ok((await A.next('leave')).from === wb.id, 'leaving is announced');
 const C = await open(); const wc = await C.next('welcome'); ok(wc.cfg && wc.cfg.room === 'ball', 'late joiner gets the room settings');
 A.ws.close(); C.ws.close(); process.exit(0);

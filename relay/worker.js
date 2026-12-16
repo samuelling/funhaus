@@ -25,7 +25,8 @@ function cleanCart(c) {
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
   const scr = ['off', 'bars', 'live', 'fb'].includes(s.scr) ? s.scr : 'bars';
-  return { x: num(s.x, -60, 60), z: num(s.z, -60, 60), yaw: num(s.yaw, -1e4, 1e4), scr };
+  // tilt: how far the cart has been knocked over (0 upright, 1.57 on its side), toward (fx, fz)
+  return { x: num(s.x, -60, 60), z: num(s.z, -60, 60), yaw: num(s.yaw, -1e4, 1e4), scr, tilt: num(s.tilt, -0.6, 1.6), fx: num(s.fx, -1, 1), fz: num(s.fz, -1, 1) };
 }
 const CFG_KEYS = { room: ['oct', 'ball', 'screens'], walls: ['crt', 'panel'] };
 function cleanCfg(c) {
@@ -79,13 +80,18 @@ export class Room {
       case 'hello': a.name = txt(m.name, NAME) || 'Guest'; a.cart = cleanCart(m.cart); out.name = a.name; out.cart = a.cart; break;
       case 'cart': a.cart = cleanCart(m.cart); out.cart = a.cart; break;
       case 'st': a.st = cleanState(m); if (!a.st) break; Object.assign(out, a.st); break;
+      case 'punch': out.s = m.s === 'r' ? 'r' : 'l'; break;
       case 'chat': out.text = txt(m.text, CHAT); if (!out.text) { ws.serializeAttachment(a); return; } out.name = a.name; break;
       case 'cfg': { const c = cleanCfg(m.cfg); if (!c) break; const merged = Object.assign((await this.ctx.storage.get('cfg')) || {}, c); await this.ctx.storage.put('cfg', merged); out.cfg = c; break; }
-      case 'sig': {
+      case 'sig': case 'hit': {
+        // call setup, and a landed punch (its direction), go only to the one guest they are for
         ws.serializeAttachment(a);
-        if (typeof m.to !== 'string' || !m.data || typeof m.data !== 'object') return;
+        if (typeof m.to !== 'string') return;
+        const o = m.t === 'sig' ? (m.data && typeof m.data === 'object' ? { t: 'sig', from: a.id, data: m.data } : null)
+          : { t: 'hit', from: a.id, dx: num(m.dx, -1, 1), dz: num(m.dz, -1, 1) };
+        if (!o) return;
         const target = this.others(ws).find(w => (w.deserializeAttachment() || {}).id === m.to);
-        if (target) this.send(target, { t: 'sig', from: a.id, data: m.data });
+        if (target) this.send(target, o);
         return;
       }
       default: ws.serializeAttachment(a); return;
