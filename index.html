@@ -704,18 +704,29 @@ function workerMain(){
     const lat=lateral(vx/d,vz/d),itd=0.0875/C*(Math.asin(lat)+lat);
     const ed=Math.exp(-AIR[1]*d)/(4*Math.PI*d*d),r=Math.pow(10,ILD[1]*lat/10),wR=2*r/(1+r),wL=2-wR;
     const iL=Math.round((d/C+itd/2)*fs),iR=Math.round((d/C-itd/2)*fs);
-    if(iL<n)out[0][iL]+=Math.sqrt(ed*wL);if(iR<n)out[1][iR]+=Math.sqrt(ed*wR);
+    if(!q.tE){if(iL<n)out[0][iL]+=Math.sqrt(ed*wL);if(iR<n)out[1][iR]+=Math.sqrt(ed*wR);}
+    else{const a=Math.floor((q.tE-0.01)*fs),b2=Math.floor(q.tE*fs);
+      for(let ch=0;ch<2;ch++){const o=out[ch];for(let i=0;i<Math.min(b2,n);i++)o[i]*=i<a?0:(i-a)/(b2-a);}}
     postMessage({L:out[0],R:out[1],rt,id:q.id},[out[0].buffer,out[1].buffer]);
   };
 }
 
-let actx=null,inMono,conv=[],cg=[],cur=0,master,toneG,micG,medG,micSrc=null,medSrc=null,wk=null,wkBusy=false,wkPend=false,soundOn=false,lastGeo='',lastYaw=null,needTrace=true;
+let actx=null,inMono,conv=[],cg=[],cur=0,master,toneG,micG,medG,micSrc=null,medSrc=null,wk=null,wkBusy=false,wkPend=false,soundOn=false,lastGeo='',tailPos=null,stillSince=0,lastEarly=0,lastRT=null;
+const KS=24,slots=[],C_AIR=343;
+const MAT={glass:0.04,wood:0.10,plaster:0.04,tile:0.03};
 function audioInit(){
-  actx=new (window.AudioContext||window.webkitAudioContext)();
+  actx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
   inMono=actx.createGain();inMono.channelCount=1;inMono.channelCountMode='explicit';inMono.channelInterpretation='speakers';
   master=actx.createGain();master.gain.value=0;
   const comp=actx.createDynamicsCompressor();comp.threshold.value=-6;comp.ratio.value=12;comp.attack.value=0.003;comp.release.value=0.25;
   for(let i=0;i<2;i++){conv[i]=actx.createConvolver();conv[i].normalize=false;cg[i]=actx.createGain();cg[i].gain.value=0;inMono.connect(conv[i]);conv[i].connect(cg[i]);cg[i].connect(master);}
+  // early reflections: live tapped delay lines, two ears per tap
+  const mg=actx.createChannelMerger(2);mg.connect(master);
+  for(let k=0;k<KS;k++){
+    const dl=actx.createDelay(0.25),dr=actx.createDelay(0.25),gl=actx.createGain(),gr=actx.createGain();
+    gl.gain.value=0;gr.gain.value=0;inMono.connect(dl);inMono.connect(dr);dl.connect(gl);dr.connect(gr);gl.connect(mg,0,0);gr.connect(mg,0,1);
+    slots.push({dl,dr,gl,gr,id:null,freeAt:0});
+  }
   master.connect(comp);comp.connect(actx.destination);
   const osc=actx.createOscillator();osc.frequency.value=1000;toneG=actx.createGain();toneG.gain.value=0;osc.connect(toneG);toneG.connect(inMono);osc.start();
   micG=actx.createGain();micG.gain.value=0;micG.connect(inMono);
@@ -734,32 +745,116 @@ function audioRoute(){
   master.gain.setTargetAtTime(soundOn?P.vol:0,t,0.03);
 }
 function acPose(){const bf=[Math.sin(cam.yaw),0,-Math.cos(cam.yaw)];return {src:[cam.x,0.9,cam.z],rcv:[cam.x+bf[0]*0.03,1.6,cam.z+bf[2]*0.03]};}
-function requestIR(trace){
+const tailStart=()=>P.room==='ball'?0.03:0.05;
+// ---- reverb tail: ray traced, rebuilt only for room changes or after you settle somewhere new
+function requestTail(){
   if(!actx||!soundOn)return;
-  if(trace)needTrace=true;
   if(wkBusy){wkPend=true;return;}
-  wkBusy=true;const po=acPose();
-  wk.postMessage({trace:needTrace,mode:P.room==='ball'?1:0,N:P.sides,A:apo(),H:P.height,SR:P.ballD/2,SC:P.ballD/4,tile:P.tile/100,mf:P.mf,mc:P.mc,
-    src:po.src,rcv:po.rcv,yaw:cam.yaw,rays:3000,T:3.5,fs:actx.sampleRate});
-  needTrace=false;lastYaw=cam.yaw;
+  wkBusy=true;const po=acPose();tailPos=[cam.x,cam.z];
+  wk.postMessage({trace:true,mode:P.room==='ball'?1:0,N:P.sides,A:apo(),H:P.height,SR:P.ballD/2,SC:P.ballD/4,tile:P.tile/100,mf:P.mf,mc:P.mc,
+    src:po.src,rcv:po.rcv,yaw:cam.yaw,rays:3000,T:3.5,tE:tailStart(),fs:actx.sampleRate});
 }
 function onIR(e){
-  wkBusy=false;const {L,R,rt}=e.data;
+  wkBusy=false;const {L,R,rt}=e.data;lastRT=rt;
   const buf=actx.createBuffer(2,L.length,actx.sampleRate);buf.copyToChannel(L,0);buf.copyToChannel(R,1);
   const nx=1-cur,t=actx.currentTime;conv[nx].buffer=buf;
-  cg[nx].gain.setTargetAtTime(1,t,0.03);cg[cur].gain.setTargetAtTime(0,t,0.03);cur=nx;
+  cg[nx].gain.setTargetAtTime(1,t,0.12);cg[cur].gain.setTargetAtTime(0,t,0.12);cur=nx;
   const f=x=>x==null?'>3 s':x.toFixed(1)+' s';
   $('rtq').textContent='Reverb '+f(rt[1]);
   const ball=P.room==='ball';
-  $('acou').innerHTML=`<strong>Acoustics</strong>, from 3,000 sound rays traced out of the TV stack through this room: reverb time ${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz, ${f(rt[2])} at 4 kHz. Walls are ${ball?'mirror tiles on a hard shell':'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
+  $('acou').innerHTML=`<strong>Acoustics.</strong> Reverb time ${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz, ${f(rt[2])} at 4 kHz. The direct sound and early echoes are computed every frame from exact reflection geometry and played through live delay lines, so they follow you without lag. The reverb tail comes from 3,000 sound rays traced through the room and is rebuilt when you change the room or settle somewhere new. Walls are ${ball?'mirror tiles on a hard shell':'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
     (ball?` The tiles are far smaller than sound wavelengths (8 cm to 1.4 m), so to sound the ball is a smooth curved shell that focuses echoes back toward its centre. Only tiles near wavelength size scatter the high band.`:'');
-  if(wkPend){wkPend=false;requestIR(false);}
+  if(wkPend){wkPend=false;requestTail();}
+}
+// ---- early reflections by image sources (octagon) / specular points on the sphere
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=a=>Math.hypot(a[0],a[1],a[2]);
+function earlyList(){
+  const po=acPose(),S=po.src,L=po.rcv,out=[],k4=1/Math.sqrt(4*Math.PI);
+  const dv=sub(S,L),dd=len(dv);out.push({id:'D',d:dd,amp:k4/dd,dir:dv.map(x=>x/dd)});
+  const floorA=MAT[P.mf?'glass':'wood'];
+  if(P.room==='oct'){
+    const N=P.sides,A=apo(),H=P.height,hw=A*Math.tan(Math.PI/N),ceilA=MAT[P.mc?'glass':'plaster'];
+    const surf=[];
+    for(let i=0;i<N;i++){const ph=2*Math.PI*i/N;surf.push({n:[Math.cos(ph),0,Math.sin(ph)],c:A,a:MAT.glass,wall:true,t:[-Math.sin(ph),0,Math.cos(ph)]});}
+    surf.push({n:[0,-1,0],c:0,a:floorA},{n:[0,1,0],c:H,a:ceilA});
+    const mir=(p,s)=>{const k=dot(p,s.n)-s.c;return [p[0]-2*k*s.n[0],p[1]-2*k*s.n[1],p[2]-2*k*s.n[2]];};
+    const cross=(a,b,s)=>{const da=dot(a,s.n)-s.c,db=dot(b,s.n)-s.c;if(da*db>0||da===db)return null;const t=da/(da-db);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];};
+    const onFace=(P2,s)=>{
+      if(s.wall)return Math.abs(dot(P2,s.t))<=hw&&P2[1]>=0&&P2[1]<=H;
+      for(let i=0;i<N;i++)if(dot(P2,surf[i].n)>A)return false;return true;
+    };
+    for(let i=0;i<surf.length;i++){
+      const I1=mir(S,surf[i]),P1=cross(L,I1,surf[i]);
+      if(P1&&onFace(P1,surf[i])){const d=len(sub(I1,L)),v=sub(P1,L),lv=len(v);out.push({id:'a'+i,d,amp:k4/d*Math.sqrt(1-surf[i].a),dir:v.map(x=>x/lv)});}
+      for(let j=0;j<surf.length;j++){
+        if(j===i)continue;
+        const I2=mir(I1,surf[j]),P2=cross(L,I2,surf[j]);
+        if(!P2||!onFace(P2,surf[j]))continue;
+        const Q1=cross(P2,I1,surf[i]);
+        if(!Q1||!onFace(Q1,surf[i]))continue;
+        const d=len(sub(I2,L)),v=sub(P2,L),lv=len(v);
+        out.push({id:'b'+i+'_'+j,d,amp:k4/d*Math.sqrt((1-surf[i].a)*(1-surf[j].a)),dir:v.map(x=>x/lv)});
+      }
+    }
+  }else{
+    const R=P.ballD/2,Cc=[0,P.ballD/4,0],rf=Math.sqrt(R*R-Cc[1]*Cc[1]);
+    // floor
+    const I=[S[0],-S[1],S[2]],t=L[1]/(L[1]+S[1]),Pf=[L[0]+(I[0]-L[0])*t,0,L[2]+(I[2]-L[2])*t];
+    if(Math.hypot(Pf[0],Pf[2])<rf){const d=len(sub(I,L)),v=sub(Pf,L),lv=len(v);out.push({id:'f',d,amp:k4/d*Math.sqrt(1-floorA),dir:v.map(x=>x/lv)});}
+    // sphere: specular points lie on the great circle through C, S and L
+    const s=sub(S,Cc),l=sub(L,Cc);let m=[s[1]*l[2]-s[2]*l[1],s[2]*l[0]-s[0]*l[2],s[0]*l[1]-s[1]*l[0]];
+    if(len(m)<1e-6)m=Math.abs(s[1])<0.9*len(s)+1e-9?[0,1,0]:[1,0,0];
+    const mn=m.map(x=>x/len(m));let e1=len(s)>1e-6?s.map(x=>x/len(s)):l.map(x=>x/(len(l)||1));
+    if(len(e1)<0.5)e1=[1,0,0];
+    let e2=[mn[1]*e1[2]-mn[2]*e1[1],mn[2]*e1[0]-mn[0]*e1[2],mn[0]*e1[1]-mn[1]*e1[0]];const l2=len(e2)||1;e2=e2.map(x=>x/l2);
+    const Pt=th=>[Cc[0]+R*(Math.cos(th)*e1[0]+Math.sin(th)*e2[0]),Cc[1]+R*(Math.cos(th)*e1[1]+Math.sin(th)*e2[1]),Cc[2]+R*(Math.cos(th)*e1[2]+Math.sin(th)*e2[2])];
+    const f=th=>{const p=Pt(th),u1=sub(S,p),u2=sub(L,p),a=len(u1),b=len(u2),tg=[-Math.sin(th)*e1[0]+Math.cos(th)*e2[0],-Math.sin(th)*e1[1]+Math.cos(th)*e2[1],-Math.sin(th)*e1[2]+Math.cos(th)*e2[2]];
+      return dot(tg,u1)/a+dot(tg,u2)/b;};
+    const M=180;let prev=f(0),n=0;
+    for(let k=1;k<=M&&n<4;k++){
+      const th=2*Math.PI*k/M,cur2=f(th);
+      if(prev*cur2<0){
+        let lo=2*Math.PI*(k-1)/M,hi=th,flo=prev;
+        for(let it=0;it<20;it++){const mid=(lo+hi)/2,fm=f(mid);if(flo*fm<=0)hi=mid;else{lo=mid;flo=fm;}}
+        const p=Pt((lo+hi)/2);
+        if(p[1]>0.02){
+          const nin=sub(Cc,p).map(x=>x/R),v1=sub(S,p),v2=sub(L,p),d1=len(v1),d2=len(v2),ci=Math.max(0.05,dot(v1,nin)/d1);
+          // curved-mirror spreading: tangential and sagittal focusing (capped near caustics)
+          const ft=Math.max(0.25,Math.abs(1+d2*(1/d1-2/(R*ci)))),fsag=Math.max(0.25,Math.abs(1+d2*(1/d1-2*ci/R)));
+          const amp=k4/d1/Math.sqrt(ft*fsag)*Math.sqrt(1-MAT.tile);
+          out.push({id:'s'+n,d:d1+d2,amp,dir:v2.map(x=>-x/d2)});n++;
+        }
+      }
+      prev=cur2;
+    }
+  }
+  return out;
+}
+function updateEarly(){
+  const now=actx.currentTime,list=earlyList().sort((a,b)=>b.amp-a.amp).slice(0,KS),ids=new Set(list.map(r=>r.id));
+  const hr=[Math.cos(cam.yaw),Math.sin(cam.yaw)];
+  for(const sl of slots)if(sl.id&&!ids.has(sl.id)){sl.gl.gain.setTargetAtTime(0,now,0.015);sl.gr.gain.setTargetAtTime(0,now,0.015);sl.id=null;sl.freeAt=now+0.1;}
+  for(const r of list){
+    let sl=slots.find(x=>x.id===r.id),fresh=false;
+    if(!sl){sl=slots.find(x=>!x.id&&now>=x.freeAt);if(!sl)continue;sl.id=r.id;fresh=true;}
+    const lat=Math.max(-1,Math.min(1,r.dir[0]*hr[0]+r.dir[2]*hr[1])),itd=0.0875/C_AIR*(Math.asin(lat)+lat);
+    const q=Math.pow(10,0.6*lat),wR=Math.sqrt(2*q/(1+q)),wL=Math.sqrt(2-2*q/(1+q));
+    const tL=Math.min(0.24,r.d/C_AIR+itd/2),tR=Math.min(0.24,r.d/C_AIR-itd/2);
+    if(fresh){sl.dl.delayTime.setValueAtTime(tL,now);sl.dr.delayTime.setValueAtTime(tR,now);}
+    else{sl.dl.delayTime.setTargetAtTime(tL,now,0.03);sl.dr.delayTime.setTargetAtTime(tR,now,0.03);}
+    sl.gl.gain.setTargetAtTime(r.amp*wL,now,0.025);sl.gr.gain.setTargetAtTime(r.amp*wR,now,0.025);
+  }
 }
 function audioTick(){
   if(!soundOn||!actx)return;
-  const geo=[P.room,P.sides,P.width,P.height,P.ballD,P.tile,P.mf,P.mc,Math.round(cam.x*20),Math.round(cam.z*20)].join();
-  if(geo!==lastGeo){lastGeo=geo;requestIR(true);}
-  else if(lastYaw!==null&&Math.abs(cam.yaw-lastYaw)>0.12)requestIR(false);
+  const now=performance.now();
+  if(now-lastEarly>33){lastEarly=now;updateEarly();}
+  const geo=[P.room,P.sides,P.width,P.height,P.ballD,P.tile,P.mf,P.mc].join();
+  if(geo!==lastGeo){lastGeo=geo;requestTail();return;}
+  // moved more than half a metre and stood still for half a second: refresh the tail
+  const moving=keys.size>0||jv[0]||jv[1]||!!drag;
+  if(moving)stillSince=now;
+  else if(tailPos&&now-stillSince>500&&Math.hypot(cam.x-tailPos[0],cam.z-tailPos[1])>0.5)requestTail();
 }
 $('sndbtn').addEventListener('click',async()=>{
   if(!actx)audioInit();
@@ -842,7 +937,7 @@ function draw(blend){
   gl.useProgram(D.p);gl.bindTexture(gl.TEXTURE_2D,tex[ping]);gl.uniform1i(D.u.uTex,0);gl.uniform1f(D.u.uTone,useF?0:1);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
-window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
+window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master,earlyList,slots,conv,cg,getCur:()=>cur});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
 window.__mirror={P,cam,setDirty:()=>{dirty=true;},draw:()=>{if(resize){resize=false;size();}n=0;draw(1);n++;},setTV};
 size();
 requestAnimationFrame(frame);
