@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls, floor and ceiling are glass mirrors, where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -391,10 +391,10 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk';
 
-const P={sides:8,width:4.4,height:3.0,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:true,mc:true,you:true,center:1,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
+const P={sides:8,width:4.4,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:1,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
 const SL=[
   ['width','Room width across flats',2.5,8,0.1,v=>v.toFixed(1)+' m','oct'],
-  ['height','Ceiling height',2.4,5,0.1,v=>v.toFixed(1)+' m','oct'],
+  ['height','Ceiling height',2.4,10,0.1,v=>v.toFixed(1)+' m','oct'],
   ['ballD','Sphere diameter',4,10,0.1,v=>v.toFixed(1)+' m','ball'],
   ['tile','Tile size',0.5,10,0.1,v=>v.toFixed(1)+' cm','ball'],
   ['wob','Tile wobble (how crooked each is glued)',0,3,0.05,v=>v.toFixed(2)+'°','ball'],
