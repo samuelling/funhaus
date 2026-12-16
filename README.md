@@ -4,6 +4,6 @@ A walkable, real-time ray-traced octagonal room with mirrored walls, floor and c
 
 The Sides control shows why an octagon's reflections tear at the corners. Only 3- and 4-sided rooms tile into a seamless kaleidoscope, because their corner angles divide 180°.
 
-You walk as a figure wearing an old CRT television for a head. The screen can show color bars, your camera, a video file, or video feedback of your own view, and it appears in every reflection (mirror-reversed in odd-numbered ones). The camera needs a normal web page (linglab.org); embedded viewers that block camera access can use a video file instead.
+You move as a rolling AV cart stacked with six CRT televisions of different makes and eras (wood console, black 90s set, silver portable, beige computer monitor, white sphere set, red 70s portable), each facing a different way. Every screen shows the same source: color bars, your camera, a video file, or video feedback of your own view, and they repeat through every reflection (mirror-reversed in odd-numbered ones). The camera needs a normal web page (linglab.org); embedded viewers that block camera access can use a video file instead.
 
 Live at https://linglab.org/funhaus/

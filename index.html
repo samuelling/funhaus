@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls, floor and ceiling are glass mirrors, where you walk as a figure wearing an old CRT television as a head that can show a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls, floor and ceiling are glass mirrors, where you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <div class="seg" id="sides"><span>Sides</span></div>
     <button id="ws" aria-expanded="false">Workshop</button>
   </div>
-  <div class="row seg" id="tv"><span>TV head</span></div>
+  <div class="row seg" id="tv"><span>Screens</span></div>
   <p class="note" id="feednote" hidden></p>
   <input type="file" id="file" accept="video/*,image/*" hidden>
   <video id="vid" playsinline muted loop style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
@@ -81,7 +81,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <div class="tog">
       <button id="t_mf">Mirror floor</button>
       <button id="t_mc">Mirror ceiling</button>
-      <button id="t_you">Show yourself</button>
+      <button id="t_you">Show the TV stack</button>
       <select id="center" aria-label="Centerpiece"><option value="1">Red ceramic sphere</option><option value="2">Chrome sphere</option><option value="0">Empty room</option></select>
     </div>
     <div class="phys">
@@ -102,11 +102,12 @@ const FS=`#version 300 es
 precision highp float;
 uniform vec2 uRes,uJit;
 uniform vec3 uCam,uF,uR,uU,uSilver,uBody,uBF;
-uniform float uTan,uA,uH,uIron,uThick,uWave,uFrame,uExp,uMF,uMC,uYou,uBlend,uTone;
+uniform float uTan,uA,uH,uIron,uThick,uWave,uFrame,uExp,uMF,uMC,uYou,uBlend,uTone,uFeedAsp;
 uniform int uN,uMaxB,uCenter,uFeedMode;
-uniform float uCRT,uFeedAsp;
+uniform vec3 uTVp[6],uTVh[6];
+uniform vec2 uTVa[6];
+uniform float uTVk[6];
 uniform sampler2D uPrev,uFeed;
-vec3 gLP,gLN;int gPart;
 out vec4 frag;
 const float PI=3.14159265;
 const vec3 LCOL=vec3(1.0,0.84,0.66)*9.0;
@@ -116,23 +117,11 @@ const vec3 SPH=vec3(0.,1.15,0.);
 const vec3 PLC=vec3(0.,0.45,0.);
 const vec3 PLH=vec3(0.2,0.45,0.2);
 vec3 LPOS;
+vec3 gLP,gLN,gWN;int gTV,gPart;
 
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 acesF(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
 float iSph(vec3 ro,vec3 rd,vec3 c,float r){vec3 oc=ro-c;float b=dot(oc,rd);float h=b*b-dot(oc,oc)+r*r;if(h<0.)return -1.;float t=-b-sqrt(h);return t>1e-4?t:-1.;}
-float iCap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r){
-  vec3 ba=pb-pa,oa=ro-pa;
-  float baba=dot(ba,ba),bard=dot(ba,rd),baoa=dot(ba,oa),rdoa=dot(rd,oa),oaoa=dot(oa,oa);
-  float a=baba-bard*bard,b=baba*rdoa-baoa*bard,c=baba*oaoa-baoa*baoa-r*r*baba;
-  float h=b*b-a*c;
-  if(h>=0.){
-    float t=(-b-sqrt(h))/a;float y=baoa+t*bard;
-    if(y>0.&&y<baba)return t>1e-4?t:-1.;
-    vec3 oc=(y<=0.)?oa:ro-pb;b=dot(rd,oc);c=dot(oc,oc)-r*r;h=b*b-c;
-    if(h>0.){t=-b-sqrt(h);return t>1e-4?t:-1.;}
-  }
-  return -1.;
-}
 float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
   vec3 m=1.0/(rd+vec3(1e-9));vec3 k=abs(m)*hs;vec3 q=m*(ro-c);
   vec3 t1=-q-k,t2=-q+k;
@@ -141,58 +130,63 @@ float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
   n=-sign(rd)*step(t1.yzx,t1.xyz)*step(t1.zxy,t1.xyz);
   return tN;
 }
-vec3 headC(){return uBody+vec3(0.,1.6,0.);}
-vec3 crtC(){return uBody+vec3(0.,1.64,0.)+uBF*0.02;}
 vec3 bR(){return vec3(-uBF.z,0.,uBF.x);}
-float iCRT(vec3 ro,vec3 rd){
-  vec3 r=bR(),f=uBF,o=ro-crtC();
-  vec3 lo=vec3(dot(o,r),o.y,dot(o,f)),ld=vec3(dot(rd,r),rd.y,dot(rd,f));
-  vec3 n1,n2;
-  float t1=iBox(lo,ld,vec3(0.),vec3(0.22,0.17,0.19),n1);
-  float t2=iBox(lo,ld,vec3(0.,-0.01,-0.27),vec3(0.13,0.11,0.08),n2);
-  float t=-1.;
-  if(t1>0.){t=t1;gLN=n1;gPart=0;}
-  if(t2>0.&&(t<0.||t2<t)){t=t2;gLN=n2;gPart=1;}
-  if(t>0.)gLP=lo+ld*t;
+bool hitBound(vec3 ro,vec3 rd,float tmax){
+  vec3 oc=ro-(uBody+vec3(0.,0.95,0.));float b=dot(oc,rd);float h=b*b-dot(oc,oc)+1.3225;
+  if(h<0.)return false;h=sqrt(h);return -b+h>0.&&-b-h<tmax;
+}
+float iTV(int i,vec3 ro,vec3 rd,out vec3 ln,out vec3 lp,out int part){
+  vec2 a=uTVa[i];vec3 r=vec3(a.x,0.,a.y),f=vec3(a.y,0.,-a.x);
+  vec3 o=ro-uTVp[i];vec3 lo=vec3(dot(o,r),o.y,dot(o,f)),ld=vec3(dot(rd,r),rd.y,dot(rd,f));
+  vec3 hs=uTVh[i];float t=-1.;vec3 n;part=0;ln=vec3(0.,1.,0.);lp=vec3(0.);
+  if(uTVk[i]>3.5&&uTVk[i]<4.5){
+    float h=iSph(lo,ld,vec3(0.),hs.x);
+    if(h>0.){t=h;lp=lo+ld*h;ln=lp/hs.x;part=0;}
+    float h2=iBox(lo,ld,vec3(0.,-hs.x-0.03,0.),vec3(0.07,0.04,0.07),n);
+    if(h2>0.&&(t<0.||h2<t)){t=h2;ln=n;lp=lo+ld*h2;part=1;}
+    return t;
+  }
+  float h1=iBox(lo,ld,vec3(0.),hs,n);if(h1>0.){t=h1;ln=n;part=0;}
+  vec3 nh=vec3(hs.x*0.62,hs.y*0.62,hs.z*0.42);
+  float h2=iBox(lo,ld,vec3(0.,-hs.y*0.1,-hs.z-nh.z),nh,n);
+  if(h2>0.&&(t<0.||h2<t)){t=h2;ln=n;part=1;}
+  if(t>0.)lp=lo+ld*t;
   return t;
 }
-vec3 feedCol(vec2 uv){
-  if(uFeedMode==0){
-    float i=floor(uv.x*7.);
-    vec3 c=i<1.?vec3(.75):i<2.?vec3(.75,.75,0.):i<3.?vec3(0.,.75,.75):i<4.?vec3(0.,.75,0.):i<5.?vec3(.75,0.,.75):i<6.?vec3(.75,0.,0.):vec3(0.,0.,.75);
-    if(uv.y<0.25)c=uv.x<0.18?vec3(0.,0.13,0.3):uv.x<0.36?vec3(1.):uv.x<0.54?vec3(0.2,0.,0.42):vec3(0.03);
-    return c;
+float hitAvatar(vec3 ro,vec3 rd,float tmax){
+  if(!hitBound(ro,rd,tmax))return -1.;
+  float t=tmax;bool hit=false;vec3 ln,lp,n;int pt;
+  for(int i=0;i<6;i++){
+    float h=iTV(i,ro,rd,ln,lp,pt);
+    if(h>0.&&h<t){t=h;hit=true;gTV=i;gPart=pt;gLP=lp;gLN=ln;vec2 a=uTVa[i];gWN=ln.x*vec3(a.x,0.,a.y)+vec3(0.,ln.y,0.)+ln.z*vec3(a.y,0.,-a.x);}
   }
-  vec2 q=uv-0.5;float sa=4./3.;
-  if(uFeedAsp>sa)q.x*=sa/uFeedAsp;else q.y*=uFeedAsp/sa;
-  vec3 c=texture(uFeed,q+0.5).rgb;
-  if(uFeedMode==2&&uTone<0.5)c=acesF(c);
-  return c;
+  vec3 r=bR(),f=uBF,o=ro-uBody;
+  vec3 lo=vec3(dot(o,r),o.y,dot(o,f)),ld=vec3(dot(rd,r),rd.y,dot(rd,f));
+  for(int j=0;j<6;j++){
+    vec3 c,hs;
+    if(j<2){c=vec3(0.,j==0?0.12:0.70,0.);hs=vec3(0.38,0.02,0.30);}
+    else{float sx=(j==2||j==4)?-0.36:0.36,sz=(j<4)?-0.28:0.28;c=vec3(sx,0.40,sz);hs=vec3(0.018,0.32,0.018);}
+    float h=iBox(lo,ld,c,hs,n);
+    if(h>0.&&h<t){t=h;hit=true;gPart=2;gLP=lo+ld*h;gWN=n.x*r+vec3(0.,n.y,0.)+n.z*f;}
+  }
+  return hit?t:-1.;
 }
-float hitObj(vec3 ro,vec3 rd,bool skipHead,out int id,out vec3 n){
+float hitObj(vec3 ro,vec3 rd,bool skipAv,out int id,out vec3 n){
   float t=1e9,h;vec3 bn;id=0;n=vec3(0,1,0);
   if(uCenter>0){
     h=iSph(ro,rd,SPH,0.25);if(h>0.&&h<t){t=h;id=1;}
     h=iBox(ro,rd,PLC,PLH,bn);if(h>0.&&h<t){t=h;id=2;n=bn;}
   }
-  if(uYou>0.5){
-    h=iCap(ro,rd,uBody+vec3(0.,0.2,0.),uBody+vec3(0.,1.3,0.),0.17);if(h>0.&&h<t){t=h;id=3;}
-    if(!skipHead){
-      if(uCRT>0.5){h=iCRT(ro,rd);if(h>0.&&h<t){t=h;id=5;}}
-      else{h=iSph(ro,rd,headC(),0.115);if(h>0.&&h<t){t=h;id=4;}}
-    }
-  }
+  if(uYou>0.5&&!skipAv){h=hitAvatar(ro,rd,t);if(h>0.&&h<t){t=h;id=5;}}
   vec3 p=ro+rd*t;
   if(id==1)n=(p-SPH)/0.25;
-  if(id==3){vec3 pa=uBody+vec3(0.,0.2,0.);vec3 ba=vec3(0.,1.1,0.);float k=clamp(dot(p-pa,ba)/dot(ba,ba),0.,1.);n=normalize(p-pa-k*ba);}
-  if(id==4)n=(p-headC())/0.115;
-  if(id==5)n=gLN.x*bR()+vec3(0.,gLN.y,0.)+gLN.z*uBF;
+  if(id==5)n=gWN;
   return t;
 }
 float vis(vec3 p,vec3 L,float d){
   vec3 bn;float h;
   if(uCenter>0){h=iSph(p,L,SPH,0.25);if(h>0.&&h<d)return 0.;h=iBox(p,L,PLC,PLH,bn);if(h>0.&&h<d)return 0.;}
-  if(uYou>0.5){h=iCap(p,L,uBody+vec3(0.,0.2,0.),uBody+vec3(0.,1.3,0.),0.17);if(h>0.&&h<d)return 0.;h=uCRT>0.5?iCRT(p,L):iSph(p,L,headC(),0.115);if(h>0.&&h<d)return 0.;}
+  if(uYou>0.5){h=hitAvatar(p,L,d);if(h>0.)return 0.;}
   return 1.;
 }
 vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
@@ -218,6 +212,19 @@ vec3 floorCol(vec2 q){
   vec3 c=mix(vec3(0.30,0.18,0.10),vec3(0.52,0.35,0.20),h);
   c*=0.88+0.12*sin(q.x*38.+h*20.+sin(q.y*90.+h*6.)*1.5);
   if(fract(q.y/w)<0.03||fract((q.x+off)/L)<0.004)c*=0.45;
+  return c;
+}
+vec3 feedCol(vec2 uv,float sa){
+  if(uFeedMode==0){
+    float i=floor(uv.x*7.);
+    vec3 c=i<1.?vec3(.75):i<2.?vec3(.75,.75,0.):i<3.?vec3(0.,.75,.75):i<4.?vec3(0.,.75,0.):i<5.?vec3(.75,0.,.75):i<6.?vec3(.75,0.,0.):vec3(0.,0.,.75);
+    if(uv.y<0.25)c=uv.x<0.18?vec3(0.,0.13,0.3):uv.x<0.36?vec3(1.):uv.x<0.54?vec3(0.2,0.,0.42):vec3(0.03);
+    return c;
+  }
+  vec2 q=uv-0.5;
+  if(uFeedAsp>sa)q.x*=sa/uFeedAsp;else q.y*=uFeedAsp/sa;
+  vec3 c=texture(uFeed,q+0.5).rgb;
+  if(uFeedMode==2&&uTone<0.5)c=acesF(c);
   return c;
 }
 vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -249,50 +256,59 @@ void main(){
         float c=max(dot(-rd,on),0.);vec3 F0=vec3(0.55,0.56,0.58);
         thr*=F0+(1.-F0)*pow(1.-c,5.);ro=p+on*1e-3;rd=reflect(rd,on);continue;
       }
-      vec3 alb;float sp=0.;
+      vec3 alb=vec3(0.5);float sp=0.;
       if(id==5){
-        vec2 sv=gLP.xy-vec2(-0.04,0.01);vec2 hs=vec2(0.15,0.1125);
-        vec2 qq=abs(sv)-(hs-0.025);float sd=length(max(qq,0.))+min(max(qq.x,qq.y),0.)-0.025;
-        bool front=gPart==0&&gLN.z>0.5;
-        if(front&&sd<0.){
-          vec2 uv=vec2(0.5-sv.x/(2.*hs.x),0.5+sv.y/(2.*hs.y));
-          vec2 c2=uv-0.5;vec2 uw=0.5+c2*(1.+0.22*dot(c2,c2));
-          vec3 e=vec3(0.);
-          if(uw.x>0.&&uw.x<1.&&uw.y>0.&&uw.y<1.){
-            e=pow(feedCol(uw),vec3(2.2));
-            float sl=0.62+0.38*pow(sin(uw.y*PI*150.),2.);
-            float vg=clamp(1.-0.9*pow(length(c2)*1.35,4.),0.,1.);
-            e*=sl*vg*2.6;
+        sp=0.25;
+        if(gPart==2){alb=vec3(0.32);sp=0.6;}
+        else{
+          int k=int(uTVk[gTV]+0.5);vec3 hs=uTVh[gTV];vec2 a=uTVa[gTV];vec3 rW=vec3(a.x,0.,a.y);
+          bool scr=false,front=false,kn=(k==0||k==2||k==5);
+          vec2 suv=vec2(0.);float sa=4./3.,bez=9.;
+          if(k==4){
+            if(gPart==0&&gLP.z>0.){float rr=length(gLP.xy)/(hs.x*0.62);front=true;bez=(rr-1.)/0.12;
+              if(rr<1.){scr=true;suv=vec2(0.5-gLP.x/(2.*hs.x*0.62),0.5+gLP.y/(2.*hs.x*0.62));sa=1.;}}
+          }else if(gPart==0&&gLN.z>0.5){
+            front=true;float ox=kn?-hs.x*0.15:0.;vec2 shs=vec2(hs.x*(kn?0.66:0.80),hs.y*0.74);
+            vec2 sv=gLP.xy-vec2(ox,hs.y*0.04);float rc=min(shs.x,shs.y)*0.14;
+            vec2 qq=abs(sv)-(shs-rc);float sd=length(max(qq,0.))+min(max(qq.x,qq.y),0.)-rc;
+            bez=sd/(min(hs.x,hs.y)*0.12);
+            if(sd<0.){scr=true;suv=vec2(0.5-sv.x/(2.*shs.x),0.5+sv.y/(2.*shs.y));sa=shs.x/shs.y;}
           }
-          float ci=max(dot(-rd,on),0.);float F=0.04+0.96*pow(1.-ci,5.);
-          col+=thr*(1.-F)*e;
-          vec3 nb=normalize(on+0.9*(sv.x*bR()+sv.y*vec3(0.,1.,0.)));
-          thr*=F;ro=p+on*1e-3;vec3 nd=reflect(rd,nb);if(dot(nd,on)<=0.)nd=reflect(rd,on);rd=nd;
-          if(max(thr.r,max(thr.g,thr.b))<1e-3)break;
-          continue;
-        }
-        if(gPart==1)alb=vec3(0.06);
-        else if(front){
-          alb=vec3(0.13,0.12,0.11);sp=0.2;
-          if(sd<0.02)alb=vec3(0.03);
-          else if(length(gLP.xy-vec2(0.17,0.07))<0.022||length(gLP.xy-vec2(0.17,-0.01))<0.022){alb=vec3(0.55);sp=0.7;}
-          else if(gLP.x>0.135&&gLP.y<-0.05&&gLP.y>-0.14)alb=vec3(fract(gLP.y*120.)<0.5?0.02:0.15);
-        }else{
+          if(scr){
+            vec2 c2=suv-0.5;vec2 uw=0.5+c2*(1.+0.22*dot(c2,c2));
+            vec3 e=vec3(0.002,0.003,0.0025);
+            if(uFeedMode>=0&&uw.x>0.&&uw.x<1.&&uw.y>0.&&uw.y<1.){
+              e=pow(feedCol(uw,sa),vec3(2.2));
+              float sl=0.62+0.38*pow(sin(uw.y*PI*150.),2.);
+              float vg=clamp(1.-0.9*pow(length(c2)*1.35,4.),0.,1.);
+              e*=sl*vg*2.6;
+            }
+            float ci=max(dot(-rd,on),0.);float F=0.04+0.96*pow(1.-ci,5.);
+            col+=thr*(1.-F)*e;
+            vec3 nb=k==4?on:normalize(on+0.35*(-c2.x*rW+c2.y*vec3(0.,1.,0.)));
+            thr*=F;ro=p+on*1e-3;vec3 nd=reflect(rd,nb);if(dot(nd,on)<=0.)nd=reflect(rd,on);rd=nd;
+            if(max(thr.r,max(thr.g,thr.b))<1e-3)break;
+            continue;
+          }
           float g=sin((gLP.x+gLP.z)*60.+sin(gLP.y*30.)*2.)*0.5+0.5;
-          alb=mix(vec3(0.20,0.10,0.045),vec3(0.36,0.19,0.09),g);sp=0.25;
+          vec3 wood=mix(vec3(0.20,0.10,0.045),vec3(0.36,0.19,0.09),g);
+          vec3 body=k==0?wood:k==1?vec3(0.025):k==2?vec3(0.5,0.5,0.52):k==3?vec3(0.70,0.66,0.56):k==4?vec3(0.86,0.86,0.84):vec3(0.72,0.16,0.05);
+          sp=k==1?0.6:k==2?0.5:k==4?0.7:0.25;
+          alb=body;
+          if(gPart==1)alb=(k==3||k==4||k==5)?body:vec3(0.05);
+          else if(front){
+            alb=k==0?vec3(0.10,0.08,0.06):k==1?vec3(0.03):k==2?vec3(0.16):k==5?vec3(0.80,0.76,0.66):body;
+            if(bez<1.)alb=vec3(0.03);
+            else if(kn){
+              float kr=min(hs.x,hs.y)*0.1;vec2 k1=vec2(hs.x*0.70,hs.y*0.35),k2=vec2(hs.x*0.70,-hs.y*0.05);
+              if(length(gLP.xy-k1)<kr||length(gLP.xy-k2)<kr){alb=vec3(0.55);sp=0.7;}
+              else if(gLP.x>hs.x*0.56&&gLP.x<hs.x*0.86&&gLP.y<-hs.y*0.3&&gLP.y>-hs.y*0.85)alb=vec3(fract(gLP.y*120.)<0.5?0.02:0.15);
+            }
+          }
         }
       }
       else if(id==1){alb=vec3(0.72,0.07,0.04);sp=0.5;}
       else if(id==2){alb=vec3(0.78,0.77,0.74);}
-      else if(id==3){alb=p.y<0.85?vec3(0.05,0.05,0.06):vec3(0.10,0.22,0.45);}
-      else{
-        vec3 s=vec3(-uBF.z,0.,uBF.x);
-        float fw=dot(on,uBF);
-        alb=vec3(0.78,0.56,0.43);sp=0.15;
-        if(on.y>0.45||fw<-0.05)alb=vec3(0.05,0.035,0.025);
-        vec3 e1=normalize(uBF*0.93+s*0.33+vec3(0.,0.12,0.)),e2=normalize(uBF*0.93-s*0.33+vec3(0.,0.12,0.));
-        if(max(dot(on,e1),dot(on,e2))>0.985)alb=vec3(0.02);
-      }
       col+=thr*shade(p,on,alb,rd,sp);break;
     }
     vec3 p=ro+rd*tr;
@@ -490,7 +506,7 @@ function size(){
 new ResizeObserver(()=>{resize=true;}).observe(cv);
 
 // camera
-const cam={x:0.35,z:1.0,yaw:0,pitch:-0.06};
+const cam={x:0.2,z:1.0,yaw:Math.PI+0.3,pitch:-0.08};
 const keys=new Set();
 addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault();}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
@@ -509,9 +525,9 @@ joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend
 
 const apo=()=>P.width/2;
 function collide(){
-  const A=apo()-0.32;
+  const A=apo()-0.55;
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=cam.x*dx+cam.z*dz;if(s>A){cam.x-=dx*(s-A);cam.z-=dz*(s-A);}}
-  if(P.center>0){const d=Math.hypot(cam.x,cam.z);if(d<0.5){const k=d<1e-4?1:0.5/d;cam.x=d<1e-4?0.5:cam.x*k;cam.z*=d<1e-4?0:k;}}
+  if(P.center>0){const d=Math.hypot(cam.x,cam.z);if(d<0.75){const k=d<1e-4?1:0.75/d;cam.x=d<1e-4?0.75:cam.x*k;cam.z*=d<1e-4?0:k;}}
 }
 $('face').addEventListener('click',()=>{
   const fx=Math.sin(cam.yaw),fz=-Math.cos(cam.yaw);let best=0,bd=-9;
@@ -521,6 +537,16 @@ $('face').addEventListener('click',()=>{
 
 let last=performance.now();
 const MAXN=()=>useF?64:16;
+// x,y,z (avatar frame: right, up, forward), half sizes, yaw offset, style
+// styles: 0 wood console, 1 black 90s set, 2 silver portable, 3 beige computer monitor, 4 white sphere set, 5 red 70s portable
+const STACK=[
+  [0,0.94,0, 0.30,0.22,0.26, 0, 0],
+  [0.13,0.27,0.02, 0.16,0.13,0.15, 0.55, 1],
+  [-0.18,0.25,-0.02, 0.13,0.11,0.12, Math.PI+0.35, 5],
+  [-0.17,1.29,0.02, 0.17,0.13,0.15, -0.6, 2],
+  [0.19,1.32,-0.03, 0.18,0.16,0.17, 1.0, 3],
+  [0.01,1.66,0, 0.17,0.17,0.17, Math.PI, 4]
+];
 function frame(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   let mf=0,mr=0;
@@ -561,8 +587,13 @@ function draw(blend){
   gl.uniform1f(U.uMF,P.mf?1:0);gl.uniform1f(U.uMC,P.mc?1:0);gl.uniform1f(U.uYou,P.you?1:0);gl.uniform1i(U.uCenter,P.center);
   gl.uniform3f(U.uBody,cam.x,0,cam.z);gl.uniform3fv(U.uBF,bf);
   gl.uniform1f(U.uBlend,blend);gl.uniform1f(U.uTone,useF?0:1);
-  gl.uniform1f(U.uCRT,tv!=='off'?1:0);
-  const fm=tv==='fb'?2:(tv==='cam'||tv==='file')?1:0;
+  const fm=tv==='off'?-1:tv==='fb'?2:(tv==='cam'||tv==='file')?1:0;
+  const TP=[],TH=[],TA=[],TK=[];
+  for(const t of STACK){
+    TP.push(cam.x+t[0]*r[0]+t[2]*bf[0],t[1],cam.z+t[0]*r[2]+t[2]*bf[2]);
+    TH.push(t[3],t[4],t[5]);const ya=cam.yaw+t[6];TA.push(Math.cos(ya),Math.sin(ya));TK.push(t[7]);
+  }
+  gl.uniform3fv(U['uTVp[0]'],TP);gl.uniform3fv(U['uTVh[0]'],TH);gl.uniform2fv(U['uTVa[0]'],TA);gl.uniform1fv(U['uTVk[0]'],TK);
   gl.uniform1i(U.uFeedMode,fm);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,fm===2?src:feedTex);gl.uniform1i(U.uFeed,1);
   gl.uniform1f(U.uFeedAsp,fm===2?W/H:feedAsp);gl.activeTexture(gl.TEXTURE0);
