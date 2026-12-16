@@ -391,7 +391,7 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk';
 
-const P={sides:8,width:4.4,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:1,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
+const P={sides:8,width:4.4,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
 const SL=[
   ['width','Room width across flats',2.5,8,0.1,v=>v.toFixed(1)+' m','oct'],
   ['height','Ceiling height',2.4,10,0.1,v=>v.toFixed(1)+' m','oct'],
