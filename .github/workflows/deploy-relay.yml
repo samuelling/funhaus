@@ -1,0 +1,67 @@
+name: Deploy relay
+
+# Puts relay/ on Cloudflare as wss://funhaus-relay.samuelling.workers.dev. Runs when the relay changes, or by hand.
+# Needs the repository secret CLOUDFLARE_API_TOKEN (a token from Cloudflare's "Edit Cloudflare Workers" template),
+# and CLOUDFLARE_ACCOUNT_ID only if the token can see more than one account. Until the token exists, a run does
+# nothing and says so. Nothing secret is printed: this repo's logs are public.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "relay/**"
+      - ".github/workflows/deploy-relay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELAY: https://funhaus-relay.samuelling.workers.dev
+    steps:
+      - name: Is the token here?
+        id: ready
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Not deployed: add the CLOUDFLARE_API_TOKEN secret, then run this again."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Test under wrangler dev
+        if: steps.ready.outputs.go == 'true'
+        working-directory: relay
+        run: |
+          set -euo pipefail
+          npm install
+          (env -u CLOUDFLARE_API_TOKEN npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/dev.log 2>&1 &)
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8787/status > /dev/null 2>&1 && break; sleep 2; done
+          node test.mjs ws://127.0.0.1:8787
+      - name: Deploy
+        if: steps.ready.outputs.go == 'true'
+        working-directory: relay
+        run: npx wrangler deploy
+      - name: Check the live relay
+        if: steps.ready.outputs.go == 'true'
+        working-directory: relay
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 20); do curl -fsS "$RELAY/status" | grep -q '"open":true' && ok=1 && break; sleep 6; done
+          [ "${ok:-}" = 1 ] || { echo "::error::$RELAY/status did not answer."; exit 1; }
+          node test.mjs "${RELAY/https:/wss:}"
+          echo "Relay live: ${RELAY/https:/wss:}/ws" >> "$GITHUB_STEP_SUMMARY"
