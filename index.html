@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -24,12 +24,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Sora,system-u
 .hud p{margin:2px 0 0;color:var(--dim);font-size:11.5px;text-shadow:0 1px 6px #000}
 body.fs #panel,body.fs .hud h1,body.fs .hud p,body.fs #spp{display:none}
 .hudr{display:flex;align-items:center;gap:8px;pointer-events:auto}
-#fsbtn{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#fsbtn,#vrbtn{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
 #spp{font-size:13px;color:var(--dim);text-shadow:0 1px 6px #000;white-space:nowrap}
 </style>
 <canvas id="c"></canvas>
-<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="fsbtn">Full screen</button></div></header>
+<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
 
 <style>
 #joy{position:fixed;left:18px;bottom:calc(var(--ph,120px) + 16px);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
@@ -53,7 +53,7 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 .vol{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim)}.vol input{width:110px;accent-color:var(--acc);height:28px}.rtq{font-size:11.5px;color:var(--dim)}
 #room button{min-width:0;padding:4px 10px}
 #wallsrow button,#yourow button{min-width:0;padding:4px 10px}
-#fsbtn{white-space:nowrap}
+#fsbtn,#vrbtn{white-space:nowrap}
 @media(max-width:600px){#panel button{padding:3px 8px;min-height:28px;font-size:11.5px}#panel .seg button{padding:3px 0;min-width:26px}#room button,#tv button{padding:3px 8px!important;min-width:0!important}#panel .note{font-size:10.5px}#spp{display:none}.hud p{font-size:10.5px}#sidenote{display:none}#panel{max-height:36vh}}
 [hidden]{display:none!important}
 #tv button{min-width:0;padding:4px 9px}
@@ -124,7 +124,10 @@ uniform vec3 uTVp[6],uTVh[6];
 uniform vec2 uTVa[6];
 uniform float uTVk[6];
 uniform sampler2D uPrev,uFeed;
-uniform float uSeed,uSkipAv,uRoughOn;
+uniform float uSeed,uSkipAv,uRoughOn,uXR;
+uniform vec4 uVP;
+uniform mat4 uInvProj;
+uniform mat3 uEyeRot;
 float gFoot=0.;
 float aa(float per){return clamp(2.-2.*gFoot/per,0.,1.);}
 uniform int uWallKind,uAv;
@@ -424,8 +427,9 @@ vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-0.055,step(0.0031
 
 void main(){
   LPOS=uMode==1?vec3(0.,uSC+uSR*0.62,0.):vec3(0.,uH-0.03,0.);
-  vec2 uv=(gl_FragCoord.xy+uJit-0.5*uRes)/uRes.y;
-  vec3 rd=normalize(uF+uv.x*2.*uTan*uR+uv.y*2.*uTan*uU);
+  vec3 rd;
+  if(uXR>0.5){vec2 ndc=(gl_FragCoord.xy-uVP.xy)/uVP.zw*2.-1.;vec4 v=uInvProj*vec4(ndc,1.,1.);rd=normalize(uEyeRot*normalize(v.xyz/v.w));}
+  else{vec2 uv=(gl_FragCoord.xy+uJit-0.5*uRes)/uRes.y;rd=normalize(uF+uv.x*2.*uTan*uR+uv.y*2.*uTan*uU);}
   vec3 ro=uCam,thr=vec3(1.),col=vec3(0.),rprev=uCam;float pd=0.,pixA=2.*uTan/uRes.y,spr=0.,pdG=0.;
   float w=uWave*0.001;
   for(int b=0;b<128;b++){
@@ -582,7 +586,7 @@ void main(){
   col=min(col,vec3(3.));
   vec3 c=col*exp2(uExp);
   if(uTone>0.5)c=srgb(aces(c));
-  vec3 prev=texelFetch(uPrev,ivec2(gl_FragCoord.xy),0).rgb;
+  vec3 prev=uBlend<0.999?texelFetch(uPrev,ivec2(gl_FragCoord.xy),0).rgb:c;
   frag=vec4(mix(prev,c,uBlend),1.);
 }`;
 
@@ -594,7 +598,7 @@ vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-0.055,step(0.0031
 void main(){vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb;if(uTone<0.5)c=srgb(aces(c));frag=vec4(c,1.);}`;
 
 const cv=document.getElementById('c');
-const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false});
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,xrCompatible:true});
 const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk';
@@ -1118,6 +1122,7 @@ const STACK=[
   [0.01,1.66,0, 0.17,0.17,0.17, Math.PI, 4]
 ];
 function frame(now){
+  if(xrSession){last=now;requestAnimationFrame(frame);return;}
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   let mf=0,mr=0;
   if(keys.has('w')||keys.has('arrowup'))mf+=1;if(keys.has('s')||keys.has('arrowdown'))mf-=1;
@@ -1138,18 +1143,21 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-function draw(blend){
+function draw(blend,xr){
   const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch),sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
   const f=[cp*sy,sp,-cp*cy],r=[cy,0,sy],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
   const bf=[sy,0,-cy];
   const src=tex[ping],dst=fbo[1-ping];
-  gl.bindFramebuffer(gl.FRAMEBUFFER,dst);gl.viewport(0,0,W,H);
+  if(!xr){gl.bindFramebuffer(gl.FRAMEBUFFER,dst);gl.viewport(0,0,W,H);}
   gl.useProgram(T.p);const U=T.u;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);gl.uniform1i(U.uPrev,0);
-  gl.uniform2f(U.uRes,W,H);
-  gl.uniform2f(U.uJit,n?Math.random()-0.5:0,n?Math.random()-0.5:0);
+  gl.uniform2f(U.uRes,xr?xr.vp.width:W,xr?xr.vp.height:H);
+  gl.uniform2f(U.uJit,!xr&&n?Math.random()-0.5:0,!xr&&n?Math.random()-0.5:0);
+  gl.uniform1f(U.uXR,xr?1:0);
+  if(xr){gl.uniform4f(U.uVP,xr.vp.x,xr.vp.y,xr.vp.width,xr.vp.height);gl.uniformMatrix4fv(U.uInvProj,false,xr.invProj);gl.uniformMatrix3fv(U.uEyeRot,false,xr.rot);}
   let eye=[cam.x+bf[0]*0.03,1.6,cam.z+bf[2]*0.03],skip=1;
-  if(P.view==='orbit'){
+  if(xr){eye=xr.eye;}
+  else if(P.view==='orbit'){
     const tg=[cam.x,1.25,cam.z],R=P.ballD/2,A=apo();let dist=2.6,q=tg;
     const inside=v=>{if(v[1]<0.2)return false;
       if(P.room==='ball')return Math.hypot(v[0],v[1]-P.ballD/4,v[2])<R-0.3;
@@ -1161,16 +1169,16 @@ function draw(blend){
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   gl.uniform1i(U.uWallKind,P.walls==='panel'?1:0);gl.uniform1i(U.uAv,P.av==='pillar'?1:0);
   gl.uniform3fv(U.uF,f);gl.uniform3fv(U.uR,r);gl.uniform3fv(U.uU,u);
-  gl.uniform1f(U.uTan,Math.tan(37*Math.PI/180));
+  gl.uniform1f(U.uTan,xr?xr.tan:Math.tan(37*Math.PI/180));
   gl.uniform1i(U.uN,P.sides);gl.uniform1f(U.uA,apo());gl.uniform1f(U.uH,P.height);
-  gl.uniform1i(U.uMaxB,P.bounces);
+  gl.uniform1i(U.uMaxB,xr?Math.min(P.bounces,20):P.bounces);
   gl.uniform1i(U.uMode,P.room==='ball'?1:P.room==='screens'?2:0);gl.uniform1f(U.uSR,P.ballD/2);gl.uniform1f(U.uSC,P.ballD/4);
   gl.uniform1f(U.uTile,P.tile/100);gl.uniform1f(U.uWob,P.wob*Math.PI/180);gl.uniform1f(U.uGrout,P.grout/1000);
   gl.uniform1f(U.uIron,P.iron);gl.uniform1f(U.uThick,P.thick);gl.uniform1f(U.uWave,P.wave);gl.uniform1f(U.uFrame,P.seam/100);gl.uniform1f(U.uExp,P.exp);
   const q=P.silver/96;gl.uniform3f(U.uSilver,Math.min(0.999,0.97*q),Math.min(0.999,0.96*q),Math.min(0.999,0.93*q));
   gl.uniform1f(U.uMF,P.mf?1:0);gl.uniform1f(U.uMC,P.mc?1:0);gl.uniform1f(U.uYou,P.you?1:0);gl.uniform1i(U.uCenter,P.center);
   gl.uniform3f(U.uBody,cam.x,0,cam.z);gl.uniform3fv(U.uBF,bf);
-  gl.uniform1f(U.uBlend,blend);gl.uniform1f(U.uSeed,(n%997)+Math.random());gl.uniform1f(U.uRoughOn,n>0?1:0);gl.uniform1f(U.uTone,useF?0:1);
+  gl.uniform1f(U.uBlend,blend);gl.uniform1f(U.uSeed,(n%997)+Math.random());gl.uniform1f(U.uRoughOn,!xr&&n>0?1:0);gl.uniform1f(U.uTone,xr||!useF?1:0);
   const fm=tv==='off'?-1:tv==='fb'?2:(tv==='cam'||tv==='file')?1:0;
   const TP=[],TH=[],TA=[],TK=[];
   for(const t of STACK){
@@ -1182,11 +1190,72 @@ function draw(blend){
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,fm===2?src:feedTex);gl.uniform1i(U.uFeed,1);
   gl.uniform1f(U.uFeedAsp,fm===2?W/H:feedAsp);gl.activeTexture(gl.TEXTURE0);
   gl.bindVertexArray(vao);gl.drawArrays(gl.TRIANGLES,0,3);
+  if(xr)return;
   ping=1-ping;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
   gl.useProgram(D.p);gl.bindTexture(gl.TEXTURE_2D,tex[ping]);gl.uniform1i(D.u.uTex,0);gl.uniform1f(D.u.uTone,useF?0:1);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
+// ---------------- WebXR ----------------
+let xrSession=null,xrRef=null,xrYaw=0,xrOff=null,xrFloor=0,xrTurnLatch=false,xrLast=0;
+function inv4(m){const a=m,o=new Float32Array(16);
+  const b00=a[0]*a[5]-a[1]*a[4],b01=a[0]*a[6]-a[2]*a[4],b02=a[0]*a[7]-a[3]*a[4],b03=a[1]*a[6]-a[2]*a[5],b04=a[1]*a[7]-a[3]*a[5],b05=a[2]*a[7]-a[3]*a[6],
+  b06=a[8]*a[13]-a[9]*a[12],b07=a[8]*a[14]-a[10]*a[12],b08=a[8]*a[15]-a[11]*a[12],b09=a[9]*a[14]-a[10]*a[13],b10=a[9]*a[15]-a[11]*a[13],b11=a[10]*a[15]-a[11]*a[14];
+  const d=1/(b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06);
+  o[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*d;o[1]=(a[2]*b10-a[1]*b11-a[3]*b09)*d;o[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*d;o[3]=(a[10]*b04-a[9]*b05-a[11]*b03)*d;
+  o[4]=(a[6]*b08-a[4]*b11-a[7]*b07)*d;o[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*d;o[6]=(a[14]*b02-a[12]*b05-a[15]*b01)*d;o[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*d;
+  o[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*d;o[9]=(a[1]*b08-a[0]*b10-a[3]*b06)*d;o[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*d;o[11]=(a[9]*b02-a[8]*b04-a[11]*b00)*d;
+  o[12]=(a[5]*b07-a[4]*b09-a[6]*b06)*d;o[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*d;o[14]=(a[13]*b01-a[12]*b03-a[14]*b00)*d;o[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*d;
+  return o;}
+const rotY=(a,x,z)=>[x*Math.cos(a)-z*Math.sin(a),x*Math.sin(a)+z*Math.cos(a)];
+async function toggleVR(){
+  if(xrSession){xrSession.end();return;}
+  let ok=false;try{ok=!!navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr');}catch(e){}
+  if(!ok){note('No VR headset found. Open linglab.org/funhaus in your headset\'s browser (for example the Quest browser) and tap VR there.');return;}
+  try{
+    if(gl.makeXRCompatible)await gl.makeXRCompatible();
+    const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    xrSession=s;
+    s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl,{framebufferScaleFactor:Math.max(0.3,Math.min(1,P.scale*0.7)),antialias:false,depth:false})});
+    try{xrRef=await s.requestReferenceSpace('local-floor');xrFloor=0;}catch(e){xrRef=await s.requestReferenceSpace('local');xrFloor=1.6;}
+    xrOff=null;xrLast=0;$('vrbtn').textContent='Exit VR';$('vrbtn').classList.add('on');note('');
+    s.addEventListener('end',()=>{xrSession=null;$('vrbtn').textContent='VR';$('vrbtn').classList.remove('on');cam.pitch=0;resize=true;dirty=true;});
+    s.requestAnimationFrame(onXRFrame);
+  }catch(e){xrSession=null;note('VR could not start here. Claude\'s viewer blocks it; open linglab.org/funhaus in your headset\'s browser.');}
+}
+function onXRFrame(t,frame){
+  const s=frame.session;s.requestAnimationFrame(onXRFrame);
+  const pose=frame.getViewerPose(xrRef);if(!pose)return;
+  const dt=xrLast?Math.min(0.05,(t-xrLast)/1000):0;xrLast=t;
+  const hp=pose.transform.position,hm=pose.transform.matrix,yawRef=Math.atan2(-hm[8],hm[10]);
+  if(!xrOff){xrYaw=cam.yaw-yawRef;const h=rotY(xrYaw,hp.x,hp.z);xrOff=[cam.x-h[0],cam.z-h[1]];}
+  // controllers: left stick walks, right stick snap-turns 30 degrees around your head
+  for(const src of s.inputSources){
+    const gp=src.gamepad;if(!gp||gp.axes.length<2)continue;
+    const ax=gp.axes.length>=4?gp.axes[2]:gp.axes[0],ay=gp.axes.length>=4?gp.axes[3]:gp.axes[1];
+    if(src.handedness==='left'){
+      if(Math.hypot(ax,ay)>0.15){const wy=yawRef+xrYaw,sp=1.4*dt;xrOff[0]+=(Math.sin(wy)*-ay+Math.cos(wy)*ax)*sp;xrOff[1]+=(-Math.cos(wy)*-ay+Math.sin(wy)*ax)*sp;}
+    }else if(src.handedness==='right'){
+      if(Math.abs(ax)>0.7&&!xrTurnLatch){xrTurnLatch=true;const h0=rotY(xrYaw,hp.x,hp.z),hw=[h0[0]+xrOff[0],h0[1]+xrOff[1]];
+        xrYaw+=ax>0?Math.PI/6:-Math.PI/6;const h1=rotY(xrYaw,hp.x,hp.z);xrOff=[hw[0]-h1[0],hw[1]-h1[1]];}
+      else if(Math.abs(ax)<0.3)xrTurnLatch=false;
+    }
+  }
+  const hw=rotY(xrYaw,hp.x,hp.z);cam.x=hw[0]+xrOff[0];cam.z=hw[1]+xrOff[1];cam.yaw=yawRef+xrYaw;cam.pitch=0;
+  const bx=cam.x,bz=cam.z;collide();xrOff[0]+=cam.x-bx;xrOff[1]+=cam.z-bz;
+  audioTick();
+  if(tv==='cam'||(tv==='file'&&fileKind==='vid'))uploadFeed();
+  const layer=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
+  const c=Math.cos(xrYaw),sn=Math.sin(xrYaw);
+  for(const view of pose.views){
+    const vp=layer.getViewport(view);gl.viewport(vp.x,vp.y,vp.width,vp.height);
+    const m=view.transform.matrix,pos=view.transform.position,ep=rotY(xrYaw,pos.x,pos.z);
+    const rot=new Float32Array(9);
+    for(let j=0;j<3;j++){const x=m[j*4],y=m[j*4+1],z=m[j*4+2];rot[j*3]=x*c-z*sn;rot[j*3+1]=y;rot[j*3+2]=x*sn+z*c;}
+    draw(1,{vp,invProj:inv4(view.projectionMatrix),rot,eye:[ep[0]+xrOff[0],pos.y+xrFloor,ep[1]+xrOff[1]],tan:1/view.projectionMatrix[5]});
+  }
+}
+$('vrbtn').addEventListener('click',toggleVR);
 window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master,earlyList,slots,conv,cg,getCur:()=>cur});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
 window.__mirror={P,cam,setDirty:()=>{dirty=true;},draw:()=>{if(resize){resize=false;size();}n=0;draw(1);n++;},setTV};
 size();

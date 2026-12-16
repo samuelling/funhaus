@@ -8,6 +8,8 @@ A second room, **Mirror ball**, is a sphere lined on the inside with about a mil
 
 **Screen room.** A third room whose walls are video walls, either stacks of the sculpted CRT sets (mixed styles, each showing the feed) or flat 16:9 panels with thin bezels. You become a mirror pillar of the same silvered glass; switch View to Orbit to see yourself reflecting the walls. Sound comes from the walls around you.
 
+**VR.** The VR button starts a WebXR session in a headset browser (e.g. Quest Browser at linglab.org/funhaus): each eye is ray-traced with the headset's own projection and head pose; left stick walks, right stick snap-turns, and room-scale walking works. VR traces up to 20 mirror bounces at reduced resolution to hold frame rate.
+
 The Sides control shows why an octagon's reflections tear at the corners. Only 3- and 4-sided rooms tile into a seamless kaleidoscope, because their corner angles divide 180°.
 
 You move as a rolling AV cart stacked with six CRT televisions of different makes and eras (wood console, black 90s set, silver portable, beige computer monitor, white sphere set, red 70s portable), each facing a different way. Every screen shows the same source: color bars, your camera, a video file, or video feedback of your own view, and they repeat through every reflection (mirror-reversed in odd-numbered ones). The camera needs a normal web page (linglab.org); embedded viewers that block camera access can use a video file instead.
