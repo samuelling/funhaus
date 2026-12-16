@@ -479,7 +479,7 @@ void main(){
         if(m==14){col+=thr*vec3(3.,0.15,0.05);break;}
         if(m==15){col+=thr*vec3(0.25,2.4,0.7)*mix(0.77,0.35+0.65*step(0.45,fract(L5.x*90.))*step(0.2,fract(L5.y*70.)),aa(1./90.));break;}
         // metals: chrome, brushed aluminium
-        if(m==7||m==3){
+        if(m==7){
           vec3 tint=m==7?vec3(0.86,0.86,0.88):vec3(0.72,0.72,0.75)*(0.95+aa(1./900.)*(0.1*hash(vec2(floor(L5.y*900.),3.))-0.05));
           float ci=max(dot(-rd,on),0.);
           if(b<10){thr*=tint+(1.-tint)*pow(1.-ci,5.);ro=p+on*2e-3;rd=roughRefl(rd,on,m==7?0.015:0.05,float(b));spr+=m==7?0.015:0.05;pdG=pd+to;
@@ -494,6 +494,7 @@ void main(){
           coat=1.;rough=0.03;
         }
         else if(m==2){alb=vec3(0.018);coat=1.;rough=0.05;}
+        else if(m==3){alb=vec3(0.46,0.46,0.48)*(0.95+aa(1./900.)*(0.1*hash(vec2(floor(L5.y*900.),3.))-0.05));sp=0.3;}
         else if(m==4){alb=vec3(0.70,0.65,0.53)*(0.97+0.03*aa(0.003)*sin(L5.x*2000.)*sin(L5.y*2000.));coat=0.5;rough=0.35;
           if(L5.y>gHS.y-0.002&&fract(L5.x*45.)<0.35)alb*=0.25;}
         else if(m==5){alb=vec3(0.82,0.82,0.80);coat=1.;rough=0.04;}
@@ -507,7 +508,7 @@ void main(){
         else if(m==17){alb=vec3(0.62,0.57,0.46);sp=0.3;}
         else if(m==18){float dd=length(fract(L5.xy*170.)-0.5);alb=vec3(mix(0.029,dd<0.32?0.004:0.04,aa(1./170.)));}
         else if(m==19){alb=vec3(0.22);sp=0.4;}
-        if(coat>0.&&rough>=0.1){sp=0.35*coat;coat=0.;}
+        if(coat>0.){sp=(m==10?0.45:0.25)*coat;coat=0.;}
         if(coat>0.){
           float ci=max(dot(-rd,on),0.);float F=(0.04+0.96*pow(1.-ci,5.))*coat;
           col+=thr*(1.-F)*shade(p,on,alb,rd,0.);
