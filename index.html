@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls, floor and ceiling are glass mirrors, where you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls, floor and ceiling are glass mirrors, where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -46,6 +46,8 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 .seg span{color:var(--dim);font-size:13px;margin-right:4px}
 .seg button{padding:8px 11px;min-width:40px}
 #ws{margin-left:auto}
+#room button{min-width:0;padding:6px 12px}
+[hidden]{display:none!important}
 #tv button{min-width:0;padding:6px 11px}
 #workshop{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px 22px}
@@ -65,6 +67,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 </style>
 <div id="joy"><div id="knob"></div></div>
 <section id="panel">
+  <div class="row seg" id="room"><span>Room</span><button data-room="oct">Octagon</button><button data-room="ball">Mirror ball</button></div>
   <div class="row" id="presets"></div>
   <div class="row">
     <button id="face">Face a mirror</button>
@@ -103,7 +106,8 @@ precision highp float;
 uniform vec2 uRes,uJit;
 uniform vec3 uCam,uF,uR,uU,uSilver,uBody,uBF;
 uniform float uTan,uA,uH,uIron,uThick,uWave,uFrame,uExp,uMF,uMC,uYou,uBlend,uTone,uFeedAsp;
-uniform int uN,uMaxB,uCenter,uFeedMode;
+uniform int uN,uMaxB,uCenter,uFeedMode,uMode;
+uniform float uSR,uSC,uTile,uWob,uGrout;
 uniform vec3 uTVp[6],uTVh[6];
 uniform vec2 uTVa[6];
 uniform float uTVk[6];
@@ -120,6 +124,8 @@ vec3 LPOS;
 vec3 gLP,gLN,gWN;int gTV,gPart;
 
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+uint ih(uint x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return x;}
+float h2(float a,float b,uint salt){return float(ih(uint(a)*1973u+ih(uint(b)+salt))&0xffffffu)/16777215.;}
 vec3 acesF(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
 float iSph(vec3 ro,vec3 rd,vec3 c,float r){vec3 oc=ro-c;float b=dot(oc,rd);float h=b*b-dot(oc,oc)+r*r;if(h<0.)return -1.;float t=-b-sqrt(h);return t>1e-4?t:-1.;}
 float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
@@ -178,6 +184,7 @@ float hitObj(vec3 ro,vec3 rd,bool skipAv,out int id,out vec3 n){
     h=iBox(ro,rd,PLC,PLH,bn);if(h>0.&&h<t){t=h;id=2;n=bn;}
   }
   if(uYou>0.5&&!skipAv){h=hitAvatar(ro,rd,t);if(h>0.&&h<t){t=h;id=5;}}
+  if(uMode==1){h=iSph(ro,rd,LPOS,0.06);if(h>0.&&h<t){t=h;id=6;}}
   vec3 p=ro+rd*t;
   if(id==1)n=(p-SPH)/0.25;
   if(id==5)n=gWN;
@@ -191,7 +198,7 @@ float vis(vec3 p,vec3 L,float d){
 }
 vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
   vec3 Lv=LPOS-p;float d2=dot(Lv,Lv);float d=sqrt(d2);vec3 L=Lv/d;
-  float ndl=max(dot(n,L),0.),cl=max(L.y,0.);
+  float ndl=max(dot(n,L),0.),cl=uMode==1?1.:max(L.y,0.);
   float v=(ndl>0.&&cl>0.)?vis(p+n*2e-3,L,d-0.05):0.;
   vec3 E=LCOL*cl*v/d2;
   vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y));
@@ -231,7 +238,7 @@ vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
 vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-0.055,step(0.0031308,c));}
 
 void main(){
-  LPOS=vec3(0.,uH-0.03,0.);
+  LPOS=uMode==1?vec3(0.,uSC+uSR*0.62,0.):vec3(0.,uH-0.03,0.);
   vec2 uv=(gl_FragCoord.xy+uJit-0.5*uRes)/uRes.y;
   vec3 rd=normalize(uF+uv.x*2.*uTan*uR+uv.y*2.*uTan*uU);
   vec3 ro=uCam,thr=vec3(1.),col=vec3(0.);
@@ -249,6 +256,10 @@ void main(){
     }
     float tf=rd.y<0.?-ro.y/rd.y:1e9;
     float tc=rd.y>0.?(uH-ro.y)/rd.y:1e9;
+    if(uMode==1){
+      vec3 oc=ro-vec3(0.,uSC,0.);float bb=dot(oc,rd);float hh=bb*bb-dot(oc,oc)+uSR*uSR;
+      tw=-bb+sqrt(max(hh,0.));wi=-2;tc=1e9;
+    }
     float tr=min(tw,min(tf,tc));
     if(id>0&&to<tr){
       vec3 p=ro+rd*to;
@@ -257,6 +268,7 @@ void main(){
         thr*=F0+(1.-F0)*pow(1.-c,5.);ro=p+on*1e-3;rd=reflect(rd,on);continue;
       }
       vec3 alb=vec3(0.5);float sp=0.;
+      if(id==6){col+=thr*LCOL/(PI*0.0036);break;}
       if(id==5){
         sp=0.25;
         if(gPart==2){alb=vec3(0.32);sp=0.6;}
@@ -312,7 +324,24 @@ void main(){
       col+=thr*shade(p,on,alb,rd,sp);break;
     }
     vec3 p=ro+rd*tr;
-    if(wi>=0&&tr==tw){
+    if(wi==-2&&tr==tw){
+      vec3 d=normalize(p-vec3(0.,uSC,0.));
+      float th=acos(clamp(d.y,-1.,1.));float ph=atan(d.z,d.x)+PI;
+      float D=uTile/uSR;float bi=floor(th/D);float thc=(bi+0.5)*D;
+      float nr=max(3.,floor(2.*PI*sin(thc)/D));float dp=2.*PI/nr;float bj=floor(ph/dp);float phc=(bj+0.5)*dp;
+      float du=(ph-phc)*sin(th)*uSR,dv=(th-thc)*uSR;
+      float wph=0.5*dp*sin(thc)*uSR,wth=0.5*uTile;
+      vec3 n=-d;
+      if(abs(du)>wph-uGrout*0.5||abs(dv)>wth-uGrout*0.5){col+=thr*shade(p,n,vec3(0.05),rd,0.);break;}
+      float az=phc-PI;
+      vec3 cn=-vec3(sin(thc)*cos(az),cos(thc),sin(thc)*sin(az));
+      vec3 e1=normalize(abs(cn.y)<0.99?cross(cn,vec3(0.,1.,0.)):cross(cn,vec3(1.,0.,0.)));vec3 e2=cross(cn,e1);
+      vec2 hr=vec2(h2(bi,bj,9277u),h2(bj,bi,4111u))-0.5;
+      vec3 np=normalize(cn+uWob*2.*(hr.x*e1+hr.y*e2));
+      thr*=mirrorR(dot(-rd,np));
+      vec3 nd=reflect(rd,np);if(dot(nd,n)<=0.)nd=reflect(rd,n);
+      rd=nd;ro=p+n*1e-4;
+    }else if(wi>=0&&tr==tw){
       float ph=2.*PI*float(wi)/float(uN);
       vec3 n=-vec3(cos(ph),0.,sin(ph));vec3 t3=vec3(-sin(ph),0.,cos(ph));
       float u=dot(p,t3);float hw=uA*tan(PI/float(uN));
@@ -362,15 +391,19 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk';
 
-const P={sides:8,width:4.4,height:3.0,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:true,mc:true,you:true,center:1};
+const P={sides:8,width:4.4,height:3.0,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:true,mc:true,you:true,center:1,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
 const SL=[
-  ['width','Room width across flats',2.5,8,0.1,v=>v.toFixed(1)+' m'],
-  ['height','Ceiling height',2.4,5,0.1,v=>v.toFixed(1)+' m'],
+  ['width','Room width across flats',2.5,8,0.1,v=>v.toFixed(1)+' m','oct'],
+  ['height','Ceiling height',2.4,5,0.1,v=>v.toFixed(1)+' m','oct'],
+  ['ballD','Sphere diameter',4,10,0.1,v=>v.toFixed(1)+' m','ball'],
+  ['tile','Tile size',0.5,10,0.1,v=>v.toFixed(1)+' cm','ball'],
+  ['wob','Tile wobble (how crooked each is glued)',0,3,0.05,v=>v.toFixed(2)+'°','ball'],
+  ['grout','Gap between tiles',0,3,0.1,v=>v.toFixed(1)+' mm','ball'],
   ['thick','Glass thickness',0,10,0.5,v=>v.toFixed(1)+' mm'],
   ['iron','Iron in glass (green tint)',0,2,0.05,v=>v<0.25?'low-iron':v.toFixed(2)+'× standard'],
   ['silver','Silver backing reflectance',80,99,0.5,v=>v.toFixed(1)+'%'],
   ['wave','Flatness error',0,3,0.05,v=>v.toFixed(2)+' mrad'],
-  ['seam','Panel seam width',0,4,0.1,v=>v.toFixed(1)+' cm'],
+  ['seam','Panel seam width',0,4,0.1,v=>v.toFixed(1)+' cm','oct'],
   ['bounces','Max bounces traced',4,128,1,v=>String(v)],
   ['exp','Exposure',-3,3,0.1,v=>(v>0?'+':'')+v.toFixed(1)+' EV'],
   ['scale','Render resolution',0.3,1,0.05,v=>Math.round(v*100)+'%']
@@ -384,7 +417,7 @@ const SIDES=[3,4,5,6,8,12];
 
 $('presets').innerHTML=PRE.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
 $('sides').innerHTML+=SIDES.map(n=>`<button data-n="${n}">${n}</button>`).join('');
-$('sliders').innerHTML=SL.map(s=>`<label class="s"><span>${s[1]}</span><b id="v_${s[0]}"></b><input type="range" id="s_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></label>`).join('');
+$('sliders').innerHTML=SL.map(s=>`<label class="s" data-room="${s[6]||''}"><span>${s[1]}</span><b id="v_${s[0]}"></b><input type="range" id="s_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></label>`).join('');
 
 let dirty=true,resize=true;
 function sync(){
@@ -392,6 +425,16 @@ function sync(){
   for(const b of $('sides').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.n===P.sides);
   $('t_mf').classList.toggle('on',P.mf);$('t_mc').classList.toggle('on',P.mc);$('t_you').classList.toggle('on',P.you);
   $('center').value=P.center;
+  const ball=P.room==='ball';
+  for(const b of $('room').querySelectorAll('button'))b.classList.toggle('on',b.dataset.room===P.room);
+  for(const l of $('sliders').querySelectorAll('label'))l.hidden=!!l.dataset.room&&l.dataset.room!==P.room;
+  $('sides').hidden=ball;$('face').hidden=ball;$('t_mc').hidden=ball;
+  if(ball){
+    const R=P.ballD/2,tiles=4*Math.PI*R*R/Math.pow(P.tile/100,2);
+    const nice=tiles>=1e6?(tiles/1e6).toFixed(1)+' million':Math.round(tiles/1000)+' thousand';
+    $('sidenote').innerHTML=`<b>Mirror ball: about ${nice} tiles.</b> Each tile is its own flat mirror, angled toward the centre and glued slightly crooked. In a perfectly smooth sphere a ray keeps the same closest distance to the centre on every bounce, so from the exact centre you would see only yourself. The crooked tiles break that pattern and scatter the light into sparkle.`;
+    return physics();
+  }
   const ok=P.sides<=4;
   $('sidenote').innerHTML=ok
     ?`<b>${P.sides} sides: a seamless lattice.</b> Each corner angle (${Math.round(180-360/P.sides)}°) divides 180° exactly, so every reflected room lines up with its neighbours, like a true kaleidoscope.`
@@ -452,6 +495,7 @@ document.addEventListener('visibilitychange',()=>{
   else if(camWanted&&tv==='cam'&&!stream)startCam();
 });
 setTV('bars');
+$('room').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.room=b.dataset.room;sync();dirty=true;});
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Object.assign(P,PRE[+b.dataset.p][1]);for(const x of $('presets').children)x.classList.toggle('on',x===b);sync();dirty=true;});
 $('presets').children[0].classList.add('on');
 $('sides').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.sides=+b.dataset.n;sync();dirty=true;});
@@ -525,6 +569,8 @@ joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend
 
 const apo=()=>P.width/2;
 function collide(){
+  if(P.room==='ball'){const R=P.ballD/2,rf=Math.sqrt(R*R-R*R/4)-0.55,d=Math.hypot(cam.x,cam.z);if(d>rf){cam.x*=rf/d;cam.z*=rf/d;}
+    if(P.center>0){const d2=Math.hypot(cam.x,cam.z);if(d2<0.75){const k=d2<1e-4?1:0.75/d2;cam.x=d2<1e-4?0.75:cam.x*k;cam.z*=d2<1e-4?0:k;}}return;}
   const A=apo()-0.55;
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=cam.x*dx+cam.z*dz;if(s>A){cam.x-=dx*(s-A);cam.z-=dz*(s-A);}}
   if(P.center>0){const d=Math.hypot(cam.x,cam.z);if(d<0.75){const k=d<1e-4?1:0.75/d;cam.x=d<1e-4?0.75:cam.x*k;cam.z*=d<1e-4?0:k;}}
@@ -582,6 +628,8 @@ function draw(blend){
   gl.uniform1f(U.uTan,Math.tan(37*Math.PI/180));
   gl.uniform1i(U.uN,P.sides);gl.uniform1f(U.uA,apo());gl.uniform1f(U.uH,P.height);
   gl.uniform1i(U.uMaxB,P.bounces);
+  gl.uniform1i(U.uMode,P.room==='ball'?1:0);gl.uniform1f(U.uSR,P.ballD/2);gl.uniform1f(U.uSC,P.ballD/4);
+  gl.uniform1f(U.uTile,P.tile/100);gl.uniform1f(U.uWob,P.wob*Math.PI/180);gl.uniform1f(U.uGrout,P.grout/1000);
   gl.uniform1f(U.uIron,P.iron);gl.uniform1f(U.uThick,P.thick);gl.uniform1f(U.uWave,P.wave);gl.uniform1f(U.uFrame,P.seam/100);gl.uniform1f(U.uExp,P.exp);
   const q=P.silver/96;gl.uniform3f(U.uSilver,Math.min(0.999,0.97*q),Math.min(0.999,0.96*q),Math.min(0.999,0.93*q));
   gl.uniform1f(U.uMF,P.mf?1:0);gl.uniform1f(U.uMC,P.mc?1:0);gl.uniform1f(U.uYou,P.you?1:0);gl.uniform1i(U.uCenter,P.center);
