@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -46,6 +46,7 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 .seg span{color:var(--dim);font-size:13px;margin-right:4px}
 .seg button{padding:8px 11px;min-width:40px}
 #ws{margin-left:auto}
+.vol{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}.vol input{width:110px;accent-color:var(--acc);height:28px}.rtq{font-size:13px;color:var(--dim)}
 #room button{min-width:0;padding:6px 12px}
 [hidden]{display:none!important}
 #tv button{min-width:0;padding:6px 11px}
@@ -75,6 +76,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <button id="ws" aria-expanded="false">Workshop</button>
   </div>
   <div class="row seg" id="tv"><span>Screens</span></div>
+  <div class="row seg" id="snd"><span>Sound</span><button id="sndbtn">Turn on</button><label class="vol" id="volw" hidden>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label><span id="rtq" class="rtq"></span></div>
   <p class="note" id="feednote" hidden></p>
   <input type="file" id="file" accept="video/*,image/*" hidden>
   <video id="vid" playsinline muted loop style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
@@ -90,6 +92,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <div class="phys">
       <div id="rline"></div>
       <div class="sw" id="sw"></div>
+      <div id="acou">Turn on sound to compute the room's acoustics.</div>
       <div>Each mirror is modeled as soda-lime glass (n = 1.52) over a silver backing: Fresnel reflection at the front face, absorption along the slanted path through the glass both ways, silver reflectance, and the series of internal bounces. Grazing views go through more glass, so they come out darker and greener. Flatness error tilts each panel's surface normal by a few milliradians. Each reflection doubles that tilt, so deep images drift and warp.</div>
     </div>
   </div>
@@ -391,7 +394,7 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk';
 
-const P={sides:8,width:4.4,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
+const P={sides:8,width:4.4,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',ballD:6,tile:1,wob:0.15,grout:0.5};
 const SL=[
   ['width','Room width across flats',2.5,8,0.1,v=>v.toFixed(1)+' m','oct'],
   ['height','Ceiling height',2.4,10,0.1,v=>v.toFixed(1)+' m','oct'],
@@ -461,11 +464,12 @@ let tv='bars',stream=null,camWanted=false,fileKind='',imgEl=null,feedDirty=true;
 $('tv').innerHTML+=TVS.map(t=>`<button data-tv="${t[0]}">${t[1]}</button>`).join('');
 const vid=$('vid');
 function note(t){$('feednote').hidden=!t;$('feednote').textContent=t||'';}
-function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;}}
+function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;}if(window.__unmic)window.__unmic();}
 async function startCam(){
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
-    vid.srcObject=stream;await vid.play();note('');
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}});note(window.__sndOn&&window.__sndOn()?'Use headphones with the camera, or the speakers will feed back into the mic.':'');}
+    catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});note('The mic is blocked, so the camera is picture only.');}
+    vid.srcObject=stream;await vid.play();if(window.__route)window.__route();
   }catch(e){
     stopCam();setTV('bars');
     note('The camera is blocked here. Open linglab.org/funhaus to use it, or choose a video file.');
@@ -475,7 +479,7 @@ function setTV(k){
   if(k!=='cam'){stopCam();camWanted=false;}
   tv=k;
   for(const b of $('tv').querySelectorAll('button'))b.classList.toggle('on',b.dataset.tv===k);
-  feedDirty=true;dirty=true;
+  feedDirty=true;dirty=true;if(window.__route)window.__route();
 }
 $('tv').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const k=b.dataset.tv;note('');
@@ -581,6 +585,192 @@ $('face').addEventListener('click',()=>{
   const ph=2*Math.PI*best/P.sides;cam.yaw=Math.atan2(Math.cos(ph),-Math.sin(ph));cam.pitch=0;dirty=true;
 });
 
+function workerMain(){
+  const C=343;
+  // absorption (energy) per band: ~250 Hz, ~1 kHz, ~4 kHz
+  const ALPHA={glass:[0.08,0.04,0.02],wood:[0.15,0.10,0.07],plaster:[0.10,0.04,0.05],tile:[0.06,0.03,0.02]};
+  const SCAT={glass:[0.03,0.05,0.08],wood:[0.08,0.12,0.18],plaster:[0.06,0.10,0.15]};
+  const AIR=[0.0003,0.0012,0.0055];   // air absorption, energy per metre
+  const ILD=[2,6,12];                  // interaural level difference (dB) at 90 degrees
+  const LAM=[C/250,C/1000,C/4000];
+  let seed=1;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  function biquad(x,type,f0,fs){
+    const w=2*Math.PI*f0/fs,cw=Math.cos(w),al=Math.sin(w)/(2*Math.SQRT1_2);
+    let b0,b1,b2,a0=1+al,a1=-2*cw,a2=1-al;
+    if(type==='lp'){b0=(1-cw)/2;b1=1-cw;b2=(1-cw)/2;}else{b0=(1+cw)/2;b1=-(1+cw);b2=(1+cw)/2;}
+    b0/=a0;b1/=a0;b2/=a0;a1/=a0;a2/=a0;
+    let x1=0,x2=0,y1=0,y2=0;
+    for(let i=0;i<x.length;i++){const xi=x[i];const y=b0*xi+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=xi;y2=y1;y1=y;x[i]=y;}
+  }
+  let hits=null,last=null;
+  onmessage=e=>{
+    const q=e.data;
+    if(q.trace||!hits){trace(q);}
+    render(q);
+  };
+  function trace(q){
+    seed=12345;const T=q.T;hits=[];last=q;
+    const src=q.src,rcv=q.rcv,rr=0.3,rr2=rr*rr;
+    const walls=[];for(let i=0;i<q.N;i++){const ph=2*Math.PI*i/q.N;walls.push([Math.cos(ph),Math.sin(ph)]);}
+    const floorM=q.mf?'glass':'wood',ceilM=q.mc?'glass':'plaster',wallM=q.mode===1?'tile':'glass';
+    const tileScat=[0,1,2].map(b=>Math.min(0.6,0.02+2*Math.pow(q.tile/LAM[b],2)));
+    const N=q.rays;
+    for(let r=0;r<N;r++){
+      const z=1-2*rnd(),a=2*Math.PI*rnd(),s0=Math.sqrt(1-z*z);
+      let dx=s0*Math.cos(a),dy=z,dz=s0*Math.sin(a);
+      let px=src[0],py=src[1],pz=src[2];
+      const E=[1/N,1/N,1/N];let dist=0,order=0;
+      for(let it=0;it<3000;it++){
+        let t=1e9,nx=0,ny=0,nz=0,mat='';
+        if(dy<0){const tt=-py/dy;if(tt<t){t=tt;nx=0;ny=1;nz=0;mat=floorM;}}
+        if(q.mode===0){
+          if(dy>0){const tt=(q.H-py)/dy;if(tt<t){t=tt;nx=0;ny=-1;nz=0;mat=ceilM;}}
+          for(let i=0;i<walls.length;i++){const w=walls[i];const den=dx*w[0]+dz*w[1];
+            if(den>1e-9){const tt=(q.A-(px*w[0]+pz*w[1]))/den;if(tt<t){t=tt;nx=-w[0];ny=0;nz=-w[1];mat=wallM;}}}
+        }else{
+          const ox=px,oy=py-q.SC,oz=pz;const b=ox*dx+oy*dy+oz*dz;const h=b*b-(ox*ox+oy*oy+oz*oz-q.SR*q.SR);
+          const tt=-b+Math.sqrt(Math.max(h,0));
+          if(tt<t){t=tt;const hx=px+dx*tt,hy=py+dy*tt-q.SC,hz=pz+dz*tt;const L=Math.hypot(hx,hy,hz);nx=-hx/L;ny=-hy/L;nz=-hz/L;mat=wallM;}
+        }
+        if(!(t>0)||t>=1e9)break;
+        if(order>0){
+          const vx=rcv[0]-px,vy=rcv[1]-py,vz=rcv[2]-pz;const tc=vx*dx+vy*dy+vz*dz;
+          if(tc>0&&tc<t){const d2=vx*vx+vy*vy+vz*vz-tc*tc;
+            if(d2<rr2){const td=dist+tc,k=1/(Math.PI*rr2);
+              hits.push(td/C,E[0]*k*Math.exp(-AIR[0]*td),E[1]*k*Math.exp(-AIR[1]*td),E[2]*k*Math.exp(-AIR[2]*td),-dx,-dz);}}
+        }
+        dist+=t;if(dist/C>T)break;
+        px+=dx*t;py+=dy*t;pz+=dz*t;
+        const al=ALPHA[mat],sc=mat==='tile'?tileScat:SCAT[mat];
+        E[0]*=1-al[0];E[1]*=1-al[1];E[2]*=1-al[2];
+        if(Math.max(E[0],E[1],E[2])*N<1e-6)break;
+        if(rnd()<(sc[0]+sc[1]+sc[2])/3){
+          const ax=Math.abs(nx)<0.9?1:0,ay=1-ax;
+          let tx=ny*0-nz*ay,ty=nz*ax-nx*0,tz=nx*ay-ny*ax;const tl=Math.hypot(tx,ty,tz);tx/=tl;ty/=tl;tz/=tl;
+          const bx=ny*tz-nz*ty,by=nz*tx-nx*tz,bz=nx*ty-ny*tx;
+          const u1=rnd(),u2=rnd(),sr=Math.sqrt(u1),ph=2*Math.PI*u2,cz=Math.sqrt(1-u1);
+          dx=tx*sr*Math.cos(ph)+bx*sr*Math.sin(ph)+nx*cz;dy=ty*sr*Math.cos(ph)+by*sr*Math.sin(ph)+ny*cz;dz=tz*sr*Math.cos(ph)+bz*sr*Math.sin(ph)+nz*cz;
+        }else{const dn=dx*nx+dy*ny+dz*nz;dx-=2*dn*nx;dy-=2*dn*ny;dz-=2*dn*nz;}
+        px+=nx*1e-6;py+=ny*1e-6;pz+=nz*1e-6;order++;
+      }
+    }
+  }
+  function render(q){
+    const T=last.T,dt=0.00025,nb=Math.ceil(T/dt);seed=777;
+    const H=[];for(let b=0;b<3;b++)H.push([new Float32Array(nb),new Float32Array(nb)]);
+    const hr=[Math.cos(q.yaw),Math.sin(q.yaw)];
+    const lateral=(sx,sz)=>Math.max(-1,Math.min(1,sx*hr[0]+sz*hr[1]));
+    const ILDr=ILD.map(x=>x/10);
+    for(let i=0;i<hits.length;i+=6){
+      const t=hits[i],lat=lateral(hits[i+4],hits[i+5]);
+      const itd=0.0875/C*(Math.asin(lat)+lat);
+      const kL=Math.floor((t+itd/2)/dt),kR=Math.floor((t-itd/2)/dt);
+      if(kL<0||kR<0||kL>=nb||kR>=nb)continue;
+      for(let b=0;b<3;b++){const r=Math.pow(10,ILDr[b]*lat);const wR=2*r/(1+r),wL=2-wR;H[b][0][kL]+=hits[i+1+b]*wL;H[b][1][kR]+=hits[i+1+b]*wR;}
+    }
+    const src=last.src,rcv=last.rcv;
+    // smooth the late echogram (energy-preserving box filter after 40 ms)
+    const k0=Math.floor(0.04/dt),W=20;
+    for(let b=0;b<3;b++)for(let ch=0;ch<2;ch++){
+      const h=H[b][ch],o=new Float32Array(nb);
+      for(let k=0;k<k0;k++)o[k]=h[k];
+      let acc=0;for(let k=k0;k<nb;k++){acc+=h[k];if(k-W>=k0)acc-=h[k-W];o[k]=acc/Math.min(W,k-k0+1);}
+      H[b][ch]=o;
+    }
+    // reverb time per band (Schroeder backward integration, T20)
+    const rt=[];
+    for(let b=0;b<3;b++){
+      const e2=new Float64Array(nb);let s=0;
+      for(let k=nb-1;k>=0;k--){s+=H[b][0][k]+H[b][1][k];e2[k]=s;}
+      const tot=e2[0]||1;let k5=-1,k25=-1;
+      for(let k=0;k<nb;k++){const db=10*Math.log10(e2[k]/tot+1e-30);if(k5<0&&db<=-5)k5=k;if(db<=-25){k25=k;break;}}
+      rt.push(k5>=0&&k25>k5?3*(k25-k5)*dt:null);
+    }
+    // synthesize the binaural pressure response
+    const fs=q.fs,n=Math.ceil(T*fs),spb=dt*fs;
+    const out=[new Float32Array(n),new Float32Array(n)];
+    const bw=[400,1500,fs/2-2000];
+    for(let b=0;b<3;b++)for(let ch=0;ch<2;ch++){
+      const x=new Float32Array(n),h=H[b][ch],fac=Math.sqrt((fs/2)/bw[b]);
+      for(let i=0;i<n;i++){const e=h[Math.floor(i/spb)];if(e>0)x[i]=(rnd()<0.5?-1:1)*Math.sqrt(e/spb)*fac;}
+      if(b===0){biquad(x,'lp',500,fs);biquad(x,'lp',500,fs);}
+      else if(b===1){biquad(x,'hp',500,fs);biquad(x,'lp',2000,fs);}
+      else{biquad(x,'hp',2000,fs);}
+      const o=out[ch];for(let i=0;i<n;i++)o[i]+=x[i];
+    }
+    // direct sound: exact delayed impulse
+    const vx=src[0]-rcv[0],vy=src[1]-rcv[1],vz=src[2]-rcv[2],d=Math.hypot(vx,vy,vz);
+    const lat=lateral(vx/d,vz/d),itd=0.0875/C*(Math.asin(lat)+lat);
+    const ed=Math.exp(-AIR[1]*d)/(4*Math.PI*d*d),r=Math.pow(10,ILD[1]*lat/10),wR=2*r/(1+r),wL=2-wR;
+    const iL=Math.round((d/C+itd/2)*fs),iR=Math.round((d/C-itd/2)*fs);
+    if(iL<n)out[0][iL]+=Math.sqrt(ed*wL);if(iR<n)out[1][iR]+=Math.sqrt(ed*wR);
+    postMessage({L:out[0],R:out[1],rt,id:q.id},[out[0].buffer,out[1].buffer]);
+  };
+}
+
+let actx=null,inMono,conv=[],cg=[],cur=0,master,toneG,micG,medG,micSrc=null,medSrc=null,wk=null,wkBusy=false,wkPend=false,soundOn=false,lastGeo='',lastYaw=null,needTrace=true;
+function audioInit(){
+  actx=new (window.AudioContext||window.webkitAudioContext)();
+  inMono=actx.createGain();inMono.channelCount=1;inMono.channelCountMode='explicit';inMono.channelInterpretation='speakers';
+  master=actx.createGain();master.gain.value=0;
+  const comp=actx.createDynamicsCompressor();comp.threshold.value=-6;comp.ratio.value=12;comp.attack.value=0.003;comp.release.value=0.25;
+  for(let i=0;i<2;i++){conv[i]=actx.createConvolver();conv[i].normalize=false;cg[i]=actx.createGain();cg[i].gain.value=0;inMono.connect(conv[i]);conv[i].connect(cg[i]);cg[i].connect(master);}
+  master.connect(comp);comp.connect(actx.destination);
+  const osc=actx.createOscillator();osc.frequency.value=1000;toneG=actx.createGain();toneG.gain.value=0;osc.connect(toneG);toneG.connect(inMono);osc.start();
+  micG=actx.createGain();micG.gain.value=0;micG.connect(inMono);
+  medG=actx.createGain();medG.gain.value=0;medG.connect(inMono);
+  wk=new Worker(URL.createObjectURL(new Blob(['('+workerMain.toString()+')()'],{type:'text/javascript'})));
+  wk.onmessage=onIR;
+}
+function audioRoute(){
+  if(!actx)return;const t=actx.currentTime,on=soundOn&&P.you;
+  if(tv==='cam'&&stream&&!micSrc&&stream.getAudioTracks().length){micSrc=actx.createMediaStreamSource(stream);micSrc.connect(micG);}
+  if(tv==='file'&&fileKind==='vid'&&!medSrc){try{medSrc=actx.createMediaElementSource(vid);medSrc.connect(medG);}catch(e){}}
+  vid.muted=!(medSrc&&tv==='file'&&fileKind==='vid');
+  toneG.gain.setTargetAtTime(on&&tv==='bars'?0.1:0,t,0.02);
+  micG.gain.setTargetAtTime(on&&tv==='cam'?1:0,t,0.02);
+  medG.gain.setTargetAtTime(on&&tv==='file'?1:0,t,0.02);
+  master.gain.setTargetAtTime(soundOn?P.vol:0,t,0.03);
+}
+function acPose(){const bf=[Math.sin(cam.yaw),0,-Math.cos(cam.yaw)];return {src:[cam.x,0.9,cam.z],rcv:[cam.x+bf[0]*0.03,1.6,cam.z+bf[2]*0.03]};}
+function requestIR(trace){
+  if(!actx||!soundOn)return;
+  if(trace)needTrace=true;
+  if(wkBusy){wkPend=true;return;}
+  wkBusy=true;const po=acPose();
+  wk.postMessage({trace:needTrace,mode:P.room==='ball'?1:0,N:P.sides,A:apo(),H:P.height,SR:P.ballD/2,SC:P.ballD/4,tile:P.tile/100,mf:P.mf,mc:P.mc,
+    src:po.src,rcv:po.rcv,yaw:cam.yaw,rays:3000,T:3.5,fs:actx.sampleRate});
+  needTrace=false;lastYaw=cam.yaw;
+}
+function onIR(e){
+  wkBusy=false;const {L,R,rt}=e.data;
+  const buf=actx.createBuffer(2,L.length,actx.sampleRate);buf.copyToChannel(L,0);buf.copyToChannel(R,1);
+  const nx=1-cur,t=actx.currentTime;conv[nx].buffer=buf;
+  cg[nx].gain.setTargetAtTime(1,t,0.03);cg[cur].gain.setTargetAtTime(0,t,0.03);cur=nx;
+  const f=x=>x==null?'>3 s':x.toFixed(1)+' s';
+  $('rtq').textContent='Reverb '+f(rt[1]);
+  const ball=P.room==='ball';
+  $('acou').innerHTML=`<strong>Acoustics</strong>, from 3,000 sound rays traced out of the TV stack through this room: reverb time ${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz, ${f(rt[2])} at 4 kHz. Walls are ${ball?'mirror tiles on a hard shell':'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
+    (ball?` The tiles are far smaller than sound wavelengths (8 cm to 1.4 m), so to sound the ball is a smooth curved shell that focuses echoes back toward its centre. Only tiles near wavelength size scatter the high band.`:'');
+  if(wkPend){wkPend=false;requestIR(false);}
+}
+function audioTick(){
+  if(!soundOn||!actx)return;
+  const geo=[P.room,P.sides,P.width,P.height,P.ballD,P.tile,P.mf,P.mc,Math.round(cam.x*20),Math.round(cam.z*20)].join();
+  if(geo!==lastGeo){lastGeo=geo;requestIR(true);}
+  else if(lastYaw!==null&&Math.abs(cam.yaw-lastYaw)>0.12)requestIR(false);
+}
+$('sndbtn').addEventListener('click',async()=>{
+  if(!actx)audioInit();
+  soundOn=!soundOn;
+  try{if(soundOn)await actx.resume();}catch(e){}
+  $('sndbtn').textContent=soundOn?'On':'Turn on';$('sndbtn').classList.toggle('on',soundOn);$('volw').hidden=!soundOn;
+  if(soundOn){lastGeo='';if(tv==='cam')note('Use headphones with the camera, or the speakers will feed back into the mic.');}
+  audioRoute();
+});
+$('vol').addEventListener('input',e=>{P.vol=+e.target.value;audioRoute();});
+document.addEventListener('visibilitychange',()=>{if(!actx)return;if(document.hidden)actx.suspend();else if(soundOn)actx.resume();});
 let last=performance.now();
 const MAXN=()=>useF?64:16;
 // x,y,z (avatar frame: right, up, forward), half sizes, yaw offset, style
@@ -602,6 +792,7 @@ function frame(now){
   mf-=jv[1];mr+=jv[0];
   if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.x+=(sy*mf+cy*mr)*sp;cam.z+=(-cy*mf+sy*mr)*sp;dirty=true;}
   collide();
+  audioTick();
   if(resize){resize=false;size();}
   if(dirty){n=0;dirty=false;}
   const live=isLive();
@@ -651,6 +842,7 @@ function draw(blend){
   gl.useProgram(D.p);gl.bindTexture(gl.TEXTURE_2D,tex[ping]);gl.uniform1i(D.u.uTex,0);gl.uniform1f(D.u.uTone,useF?0:1);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
+window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
 window.__mirror={P,cam,setDirty:()=>{dirty=true;},draw:()=>{if(resize){resize=false;size();}n=0;draw(1);n++;},setTV};
 size();
 requestAnimationFrame(frame);
