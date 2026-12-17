@@ -1704,7 +1704,7 @@ $('invbtn').addEventListener('click',async()=>{
 $('talkbtn').addEventListener('click',()=>setTalk(!talkStream));
 nick.addEventListener('change',()=>{store.set('name',nick.value.trim());if(online)send({t:'hello',name:myName(),cart:cartMsg()});});
 $('chatf').addEventListener('submit',e=>{e.preventDefault();const t=$('chatin').value.trim();if(!t||!(online||bot.on))return;
-  if(online)send({t:'chat',text:t.slice(0,400)});chatLine(myName()+' (you)',t);$('chatin').value='';if(bot.on)botTalk(t);});
+  if(online)send({t:'chat',text:t.slice(0,400)});chatLine(myName()+' (you)',t);$('chatin').value='';if(bot.on)botSay(t);});
 addEventListener('hashchange',()=>{if(!ws)netUI();});
 netUI();
 
@@ -1966,7 +1966,7 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k==='q')punch('l');else if(k==='e')punch('r');
   else if(k===' '){e.preventDefault();standUp();}
-  else if(k==='v'&&bot.on)listen();
+  else if(k==='v'&&bot.on){if(elHost){if(el)elStop();else elStart();}else listen();}
 });
 for(const [id,side] of [['punchl','l'],['punchr','r']])$(id).addEventListener('pointerdown',e=>{e.preventDefault();punch(side);});
 $('standbtn').addEventListener('click',standUp);
@@ -1980,6 +1980,7 @@ function tryDoor(){
   const fromRoom=w.al<=A&&A-w.al<1.45&&face>0.55,fromHall=w.al>A&&w.al-A<1.45&&face<-0.55;
   if(!fromRoom&&!fromHall)return;
   P.door=!P.door;doorSound(P.door);dirty=true;
+  if(bot.on)botEvent(P.door?'[They punched the mirror door open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[They punched the mirror door shut.]',true);
 }
 function doorSound(open){
   if(!actx||!soundOn)return;const [ex,ez]=doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
@@ -2052,6 +2053,32 @@ const BOT_PERSONA=`You are Rerun, a sparring robot: a rolling AV cart stacked wi
 const bot=Object.assign(mkFighter(),{on:false,x:0,z:-2,yaw:Math.PI,mood:'fight',next:0,turns:[],busy:false,lastEvent:0,
   cart:{n:5,styles:[2,1,5,0,4,3],av:'stack'},tag:null,sayEl:null,sayUntil:0});
 let brain=null,ears=null,mouth=null,listening=false;
+// At linglab.org, Rerun is an ElevenLabs voice agent: you talk with it live, both ways, in its own voice; the game tells
+// it what just happened in the fight, and it can switch its cart between fighting and calm. The agent only answers
+// Funhaus pages (an allowlist on ElevenLabs' side), holds a conversation for at most 5 minutes, and hangs up after
+// 45 seconds of silence. Elsewhere Rerun falls back to the text brain below.
+const EL_AGENT='agent_1301ma2xjq5ket0876g4692391be',EL_LIB='https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.44.0/+esm';
+const elHost=/(^|\.)linglab\.org$|^samuelling\.github\.io$/.test(location.hostname);
+let el=null,elBusy=false,elMode='',elTyped='';
+async function elStart(){
+  if(el||elBusy||!elHost||!bot.on)return;elBusy=true;botUI();
+  try{
+    const {Conversation}=await import(EL_LIB);
+    try{speechSynthesis.cancel();}catch(e){}stopListening();
+    const c=await Conversation.startSession({agentId:EL_AGENT,connectionType:'webrtc',
+      clientTools:{set_mood:async({mood})=>{bot.mood=mood==='calm'?'calm':'fight';botUI();return 'done';}},
+      onMessage:({message,role,source})=>{const ai=role?role==='agent':source==='ai';if(!message)return;
+        if(ai){chatLine('Rerun',message);bot.sayEl.textContent=message;bot.sayUntil=performance.now()+9000;}else if(message!==elTyped)chatLine((myName()||'You')+' (you)',message);},
+      onModeChange:({mode})=>{elMode=mode;botUI();},
+      onDisconnect:()=>{if(el===c||!el){el=null;elMode='';botUI();}},
+      onError:m=>console.warn('ElevenLabs',m)});
+    if(!bot.on||document.hidden){c.endSession().catch(()=>{});}
+    else{el=c;try{el.setVolume({volume:Math.min(1,P.vol*1.6)});}catch(e){}}
+  }catch(e){el=null;chatLine('',"Rerun's live voice didn't start ("+((e&&e.message)||e)+"). You can type to it instead.",true);}
+  elBusy=false;botUI();
+}
+function elStop(){if(el){const c=el;el=null;elMode='';c.endSession().catch(()=>{});}botUI();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)elStop();});   // never leave the mic on
 const RELAY_HTTP=RELAY.replace(/^ws/,'http');
 // what this page can use to think, listen and speak (Claude's own, when it runs inside Claude)
 const claudeUse=n=>window.claude&&typeof window.claude.use==='function'?window.claude.use(n).catch(()=>null):Promise.resolve(null);
@@ -2107,7 +2134,9 @@ async function botTalk(userText){
     }
   }finally{bot.busy=false;if(bot.turns.length>30)bot.turns.splice(0,bot.turns.length-30);}
 }
-function botEvent(text,force){const t=nowS();if(!bot.on||(!force&&t-bot.lastEvent<7))return;bot.lastEvent=t;botTalk(text);}
+function botEvent(text,force){const t=nowS();if(!bot.on||(!force&&t-bot.lastEvent<(el?4:7)))return;bot.lastEvent=t;
+  if(el){try{el.sendContextualUpdate(text.replace(/[\[\]]/g,''));}catch(e){}return;}
+  if(elBusy)return;botTalk(text);}
 // Rerun's voice: Claude's voice inside Claude, else the browser's own, pitched down a little for a tin-can sound
 async function speak(text){
   if(!soundOn)return;
@@ -2133,13 +2162,16 @@ async function listen(){
   try{r.start();listening=true;botUI();}catch(e){listening=false;}
 }
 function stopListening(){listening=false;try{ears&&ears.d&&ears.d.stop();}catch(e){}try{ears&&ears.r&&ears.r.abort();}catch(e){}botUI();}
-function heard(text){text=text.trim();if(!text)return;chatLine((myName()||'You')+' (you)',text);if(online)send({t:'chat',text:text.slice(0,400)});if(bot.on)botTalk(text);}
+function heard(text){text=text.trim();if(!text)return;chatLine((myName()||'You')+' (you)',text);if(online)send({t:'chat',text:text.slice(0,400)});if(bot.on)botSay(text);}
+function botSay(text){if(el){elTyped=text;try{el.sendUserMessage(text);}catch(e){}}else botTalk(text);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});   // never leave the mic on
 
 function botUI(){
   $('botbtn').textContent=bot.on?'Send Rerun away':'Bring in Rerun, a sparring bot';$('botbtn').classList.toggle('on',bot.on);
-  $('speakbtn').hidden=!bot.on;$('speakbtn').textContent=listening?'Listening… (tap to stop)':'Speak to it';$('speakbtn').classList.toggle('on',listening);
-  $('botinfo').textContent=bot.on?(bot.mood==='calm'?'calm':'wants to box')+(online?' · only you see it':''):'';
+  $('speakbtn').hidden=!bot.on;
+  $('speakbtn').textContent=elHost?(el?'Stop talking':elBusy?'Connecting…':'Talk live'):listening?'Listening… (tap to stop)':'Speak to it';
+  $('speakbtn').classList.toggle('on',listening||!!el);
+  $('botinfo').textContent=bot.on?(bot.mood==='calm'?'calm':'wants to box')+(el?(elMode==='speaking'?' · talking':' · listening to you'):'')+(online?' · only you see it':''):'';
   botShown=bot.on;$('chat').hidden=!(online||bot.on);
 }
 function botToggle(){
@@ -2149,8 +2181,9 @@ function botToggle(){
     const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),c=clampXZ(cam.x+3*sy,cam.z-3*cy,0.6);
     Object.assign(bot,mkFighter(),{on:true,x:c[0],z:c[1],yaw:cam.yaw+Math.PI,mood:'fight',turns:[],next:nowS()+2,lastEvent:0});
     if(!bot.tag){bot.tag=document.createElement('div');bot.tag.className='tag';bot.sayEl=document.createElement('span');const n=document.createElement('b');n.textContent='Rerun';bot.tag.append(bot.sayEl,n);$('tags').append(bot.tag);}
-    bot.sayEl.textContent='';botEvent('[You just rolled into the room. Introduce yourself in one line and challenge them.]',true);
-  }else{stopListening();try{speechSynthesis.cancel();}catch(e){}if(bot.tag)bot.tag.hidden=true;}
+    bot.sayEl.textContent='';
+    if(elHost)elStart();else botEvent('[You just rolled into the room. Introduce yourself in one line and challenge them.]',true);
+  }else{elStop();stopListening();try{speechSynthesis.cancel();}catch(e){}if(bot.tag)bot.tag.hidden=true;}
   dirty=true;botUI();
 }
 function botHit(dx,dz){
@@ -2204,7 +2237,7 @@ function botAfterDraw(now){
   bot.tag.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
 }
 $('botbtn').addEventListener('click',botToggle);
-$('speakbtn').addEventListener('click',listen);
+$('speakbtn').addEventListener('click',()=>{if(elHost){if(el)elStop();else elStart();}else listen();});
 botUI();
 // ---------------- WebXR ----------------
 let xrSession=null,xrRef=null,xrYaw=0,xrOff=null,xrFloor=0,xrTurnLatch=false,xrLast=0;
