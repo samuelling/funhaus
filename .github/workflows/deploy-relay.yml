@@ -2,7 +2,8 @@ name: Deploy relay
 
 # Puts relay/ on Cloudflare as wss://funhaus-relay.samuelling.workers.dev. Runs when the relay changes, or by hand.
 # Needs the repository secret CLOUDFLARE_API_TOKEN (a token from Cloudflare's "Edit Cloudflare Workers" template),
-# and CLOUDFLARE_ACCOUNT_ID only if the token can see more than one account. Until the token exists, a run does
+# and CLOUDFLARE_ACCOUNT_ID only if the token can see more than one account. ANTHROPIC_API_KEY (optional) lets Rerun,
+# the sparring bot, talk through Claude. Until the token exists, a run does
 # nothing and says so. Nothing secret is printed: this repo's logs are public.
 
 on:
@@ -26,6 +27,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       RELAY: https://funhaus-relay.samuelling.workers.dev
     steps:
       - name: Is the token here?
@@ -49,13 +51,19 @@ jobs:
         run: |
           set -euo pipefail
           npm install
-          (env -u CLOUDFLARE_API_TOKEN npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/dev.log 2>&1 &)
+          (env -u CLOUDFLARE_API_TOKEN -u ANTHROPIC_API_KEY npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/dev.log 2>&1 &)
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8787/status > /dev/null 2>&1 && break; sleep 2; done
           node test.mjs ws://127.0.0.1:8787
       - name: Deploy
         if: steps.ready.outputs.go == 'true'
         working-directory: relay
         run: npx wrangler deploy
+      - name: Give Rerun (the sparring bot) its Claude key
+        if: steps.ready.outputs.go == 'true'
+        working-directory: relay
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::notice::No ANTHROPIC_API_KEY secret: Rerun uses its scripted lines."; exit 0; fi
+          printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY > /dev/null
       - name: Check the live relay
         if: steps.ready.outputs.go == 'true'
         working-directory: relay

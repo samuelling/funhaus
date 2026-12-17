@@ -38,10 +38,66 @@ function cleanCfg(c) {
   return o;
 }
 
+// ---- Rerun, the sparring bot: a page sends the conversation, this asks Claude for Rerun's next line ----
+// The persona lives here, not in the page, so the endpoint can't be used as a general chatbot. Each address gets
+// BOT_PER_MIN lines a minute and everyone together BOT_PER_DAY a day (counted in the Quota object). Without the
+// ANTHROPIC_API_KEY secret it answers 503 and pages fall back to Rerun's scripted lines.
+const BOT_PER_MIN = 8, BOT_PER_DAY = 3000, BOT_TURNS = 14, BOT_CHARS = 500;
+const BOT_PERSONA = `You are Rerun, a sparring robot: a rolling AV cart stacked with old CRT televisions, with a VCR whose clock is stuck blinking 12:00, and two robot arms with orange boxing gloves. You are in Funhaus, an octagon room lined with mirrors, boxing and chatting with a person who is also a cart of TVs. Lines in square brackets are things that just happened in the room, not speech. Answer in one or two short spoken sentences, under 30 words: playful trash talk, warm underneath, quick wit about TVs, tapes, mirrors and reruns. No profanity, no emoji, no stage directions, no markdown. End every reply with exactly one tag: <fight> if you want to keep boxing, or <calm> if you agree to stop. If they ask you to stop or to just talk, calm down. If they hit you or challenge you, fight.`;
+function cleanTurns(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const m of list.slice(-BOT_TURNS)) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+    const c = txt(m.content, BOT_CHARS); if (!c) continue;
+    if (out.length && out[out.length - 1].role === m.role) out[out.length - 1].content += '\n' + c; else out.push({ role: m.role, content: c });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out.length && out[out.length - 1].role === 'user' ? out : null;
+}
+function cors(origin, res) { res.headers.set('access-control-allow-origin', origin); res.headers.set('vary', 'Origin'); return res; }
+async function bot(req, env, origin) {
+  if (req.method === 'OPTIONS') return cors(origin, new Response(null, { status: 204, headers: { 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } }));
+  if (req.method !== 'POST') return cors(origin, json({ error: 'post' }, 405));
+  if (!env.ANTHROPIC_API_KEY) return cors(origin, json({ error: 'no_key' }, 503));
+  let body; try { const raw = await req.text(); if (raw.length > 16384) throw 0; body = JSON.parse(raw); } catch (e) { return cors(origin, json({ error: 'bad' }, 400)); }
+  const turns = cleanTurns(body && body.messages); if (!turns) return cors(origin, json({ error: 'bad' }, 400));
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const q = await env.QUOTA.get(env.QUOTA.idFromName('bot')).fetch('https://quota/take?ip=' + encodeURIComponent(ip));
+  if (q.status !== 200) return cors(origin, json({ error: 'busy' }, 429));
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: env.BOT_MODEL || 'claude-haiku-5-5', max_tokens: 120, system: BOT_PERSONA, messages: turns })
+  }).catch(() => null);
+  if (!r || !r.ok) return cors(origin, json({ error: 'upstream' }, 502));
+  const d = await r.json().catch(() => null);
+  const text = d && Array.isArray(d.content) ? d.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim().slice(0, 600) : '';
+  return cors(origin, json({ text }));
+}
+export class Quota {
+  constructor(state) { this.state = state; this.ips = new Map(); }
+  async fetch(req) {
+    const ip = new URL(req.url).searchParams.get('ip') || '', now = Date.now(), day = new Date().toISOString().slice(0, 10);
+    const w = this.ips.get(ip); const recent = w && now - w.t < 60000 ? w : { t: now, n: 0 };
+    if (recent.n >= BOT_PER_MIN) return new Response('slow', { status: 429 });
+    let d = await this.state.storage.get('day'); if (!d || d.day !== day) d = { day, n: 0 };
+    if (d.n >= BOT_PER_DAY) return new Response('done', { status: 429 });
+    recent.n++; this.ips.set(ip, recent); d.n++; await this.state.storage.put('day', d);
+    if (this.ips.size > 5000) for (const [k, v] of this.ips) if (now - v.t > 60000) this.ips.delete(k);
+    return new Response('ok');
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/status') return json({ open: true, app: 'funhaus' });
+    if (url.pathname === '/bot') {
+      const origin = req.headers.get('Origin');
+      if (!originOk(origin, env)) return new Response('Not from a Funhaus page', { status: 403 });
+      return bot(req, env, origin);
+    }
     if (url.pathname !== '/ws') return new Response('Funhaus relay', { status: 200 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     if (!originOk(req.headers.get('Origin'), env)) return new Response('Not from a Funhaus page', { status: 403 });

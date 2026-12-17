@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets with robot boxing arms that can knock other carts over, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets with robot boxing arms that can knock other carts over (their sets spill and get stacked back on), a talking sparring bot, a door to a mirrored hallway and a pit open to a moving cloud sky, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -29,7 +29,7 @@ body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
 #spp{font-size:13px;color:var(--dim);text-shadow:0 1px 6px #000;white-space:nowrap}
 </style>
 <canvas id="c"></canvas>
-<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
+<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · V to speak to the bot · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
 
 <style>
 #joy{position:fixed;left:18px;bottom:calc(var(--ph,120px) + 16px);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
@@ -106,6 +106,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 <section id="panel">
   <div class="row seg" id="room"><span>Room</span><button data-room="oct">Octagon</button><button data-room="ball">Mirror ball</button><button data-room="screens">Screen room</button></div>
   <div class="row seg" id="netrow"><span>Online</span><button id="netbtn">Go online</button><input id="nick" maxlength="32" placeholder="Your name" aria-label="Your name"><button id="invbtn" hidden>Copy invite link</button><button id="talkbtn" hidden>Talk</button><span id="netinfo"></span></div>
+  <div class="row seg" id="botrow"><span>Bot</span><button id="botbtn">Bring in Rerun, a sparring bot</button><button id="speakbtn" hidden>Speak to it</button><span id="botinfo" style="font-size:11.5px;color:var(--dim)"></span></div>
   <div class="row seg" id="wallsrow" hidden><span>Walls</span><button data-w="crt">CRT stacks</button><button data-w="panel">Flat panels</button></div>
   <div class="row seg" id="yourow"><span>You</span><button data-av="stack">TV stack</button><button data-av="pillar">Mirror pillar</button><span style="margin-left:10px">View</span><button data-view="eye">Eyes</button><button data-view="orbit">Orbit</button></div>
   <div class="row seg" id="cartrow"><span>Cart</span><span style="margin:0 2px 0 4px">Sets</span></div>
@@ -191,19 +192,23 @@ float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
   return tN;
 }
 // carts: one column of uScene per cart. row 0 (x,z,forward x,forward z), row 1 (kind,feed mode,feed slot,sets),
-// rows 2-7 set position and style, 8-13 half sizes, 14-19 facing (cos,sin), 20 (tilt, fall direction x,z, 0), 21 (left and right arm reach)
+// row 2 (tilt, fall direction x,z), row 3 (left and right arm reach), rows 4-5 a box around everything (min, max).
+// Each set has its own place and turn, so it can ride the cart or lie where it fell: rows 6-11 position and style,
+// 12-17 half sizes, 18-23 its right (x) axis, 24-29 its up (y) axis; its front is up x right.
 vec2 gAP,gAF;int gAK,gTN,gAFM,gFM;float gASlot,gSlot,gTl,gEL,gER;
-vec4 gT0[6],gT1[6],gT2[6];
+vec3 gBmin,gBmax;
+vec4 gT0[6],gT1[6],gT2[6],gT3[6];
 mat3 gR,gRi;vec3 gPiv;
 mat3 rotAxis(vec3 a,float t){float c=cos(t),s=sin(t),k=1.-c;
   return mat3(c+k*a.x*a.x,k*a.x*a.y+s*a.z,k*a.x*a.z-s*a.y, k*a.y*a.x-s*a.z,c+k*a.y*a.y,k*a.y*a.z+s*a.x, k*a.z*a.x+s*a.y,k*a.z*a.y-s*a.x,c+k*a.z*a.z);}
 void loadAv(int a){
-  vec4 A=texelFetch(uScene,ivec2(a,0),0),B=texelFetch(uScene,ivec2(a,1),0),C=texelFetch(uScene,ivec2(a,20),0),E=texelFetch(uScene,ivec2(a,21),0);
+  vec4 A=texelFetch(uScene,ivec2(a,0),0),B=texelFetch(uScene,ivec2(a,1),0),C=texelFetch(uScene,ivec2(a,2),0),E=texelFetch(uScene,ivec2(a,3),0);
+  gBmin=texelFetch(uScene,ivec2(a,4),0).xyz;gBmax=texelFetch(uScene,ivec2(a,5),0).xyz;
   gAP=A.xy;gAF=A.zw;gAK=int(B.x+0.5);gAFM=int(floor(B.y+0.5));gASlot=B.z;gTN=int(B.w+0.5);
   gTl=C.x;gEL=E.x;gER=E.y;
   // a knocked cart tips over the bottom edge on the side it was hit toward
   if(abs(gTl)>1e-4){vec3 fd=vec3(C.y,0.,C.z);gR=rotAxis(vec3(fd.z,0.,-fd.x),gTl);gRi=transpose(gR);gPiv=vec3(gAP.x,0.,gAP.y)+fd*0.34*sign(gTl);}
-  for(int i=0;i<6;i++){if(i>=gTN)break;gT0[i]=texelFetch(uScene,ivec2(a,2+i),0);gT1[i]=texelFetch(uScene,ivec2(a,8+i),0);gT2[i]=texelFetch(uScene,ivec2(a,14+i),0);}
+  for(int i=0;i<6;i++){if(i>=gTN)break;gT0[i]=texelFetch(uScene,ivec2(a,6+i),0);gT1[i]=texelFetch(uScene,ivec2(a,12+i),0);gT2[i]=texelFetch(uScene,ivec2(a,18+i),0);gT3[i]=texelFetch(uScene,ivec2(a,24+i),0);}
 }
 vec3 bR(){return vec3(-gAF.y,0.,gAF.x);}
 vec3 bF(){return vec3(gAF.x,0.,gAF.y);}
@@ -348,12 +353,13 @@ vec2 sdArms(vec3 lp){
   return res;
 }
 vec2 mapAv(vec3 p,bool detail){
-  vec3 o=p-bP();vec3 lp=vec3(dot(o,bR()),o.y,dot(o,bF()));
+  vec3 cp=abs(gTl)>1e-4?gPiv+gRi*(p-gPiv):p;   // the cart itself in its upright frame
+  vec3 o=cp-bP();vec3 lp=vec3(dot(o,bR()),o.y,dot(o,bF()));
   vec2 res=opU(sdCart(lp),sdArms(lp));
   if(detail){gTV=-1;gLP=lp;}
   for(int i=0;i<6;i++){
     if(i>=gTN)break;
-    vec2 a=gT2[i].xy;vec3 q=p-gT0[i].xyz;vec3 lq=vec3(dot(q,vec3(a.x,0.,a.y)),q.y,dot(q,vec3(a.y,0.,-a.x)));
+    vec3 X=gT2[i].xyz,Y=gT3[i].xyz,q=p-gT0[i].xyz;vec3 lq=vec3(dot(q,X),dot(q,Y),dot(q,cross(Y,X)));
     int k=int(gT0[i].w+0.5);vec3 hs=gT1[i].xyz;
     float bb=k==4?length(lq)-(hs.x+0.14):sdBx(lq-vec3(0.,0.,-hs.z*0.4),hs+vec3(k==2?0.30:0.06,k==2?0.42:k==5?0.12:0.06,hs.z*0.5+0.06));
     if(bb>res.x)continue;
@@ -367,10 +373,8 @@ vec3 avNormal(vec3 p){
   return normalize(k.xyy*mapAv(p+k.xyy*h,false).x+k.yyx*mapAv(p+k.yyx*h,false).x+k.yxy*mapAv(p+k.yxy*h,false).x+k.xxx*mapAv(p+k.xxx*h,false).x);
 }
 float hitAvatar(vec3 ro,vec3 rd,float tmax,int steps,bool detail){
-  vec3 r=bR(),f=bF(),o=ro-bP();
-  vec3 lo=vec3(dot(o,r),o.y,dot(o,f)),ld=vec3(dot(rd,r),rd.y,dot(rd,f));
-  vec3 m=1./(ld+vec3(1e-9)),bc=vec3(0.,1.12,0.13),bh=vec3(0.64,1.14,0.72);
-  vec3 t1=(bc-bh-lo)*m,t2=(bc+bh-lo)*m,tmn=min(t1,t2),tmx=max(t1,t2);
+  vec3 m=1./(rd+vec3(1e-9));
+  vec3 t1=(gBmin-ro)*m,t2=(gBmax-ro)*m,tmn=min(t1,t2),tmx=max(t1,t2);
   float tn=max(max(tmn.x,tmn.y),tmn.z),tf=min(min(tmx.x,tmx.y),tmx.z);
   if(tf<0.||tn>tf||tn>tmax)return -1.;
   float t=max(tn,0.)+1e-4,te=min(tf,tmax);
@@ -446,13 +450,12 @@ float hitAvs(vec3 ro,vec3 rd,float tmax,int steps,bool detail,bool skip0,out boo
   float best=-1.;int bi=-1;pil=false;pn=vec3(0.,1.,0.);
   for(int a=0;a<8;a++){
     if(a>=uNAv)break;if(a==0&&skip0)continue;
-    loadAv(a);float h;vec3 o=ro,d=rd;bool tl=abs(gTl)>1e-4;
-    if(tl){o=gPiv+gRi*(ro-gPiv);d=gRi*rd;}   // trace a tipped cart in its own upright frame
-    if(gAK==1){vec3 n;h=iPillar(o,d,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=tl?gR*n:n;}}
-    else{h=hitAvatar(o,d,tmax,steps,false);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=false;}}
+    loadAv(a);float h;bool tl=abs(gTl)>1e-4;
+    if(gAK==1){vec3 o=tl?gPiv+gRi*(ro-gPiv):ro,d=tl?gRi*rd:rd,n;h=iPillar(o,d,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=tl?gR*n:n;}}
+    else{h=hitAvatar(ro,rd,tmax,steps,false);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=false;}}
   }
   if(bi>=0&&detail){loadAv(bi);gFM=gAFM;gSlot=gASlot;
-    if(!pil){bool tl=abs(gTl)>1e-4;vec3 o=tl?gPiv+gRi*(ro-gPiv):ro,d=tl?gRi*rd:rd,p=o+d*best;gMat=mapAv(p,true).y;gWN=avNormal(p);if(tl)gWN=gR*gWN;}}
+    if(!pil){vec3 p=ro+rd*best;gMat=mapAv(p,true).y;gWN=avNormal(p);}}
   return best;
 }
 vec3 feedCol(vec2 uv,float sa);
@@ -1006,6 +1009,7 @@ joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend
 
 const apo=()=>P.width/2;
 function collide(){
+  if(bot.on){const dx=cam.x-bot.x,dz=cam.z-bot.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4){cam.x=bot.x+dx*0.9/d;cam.z=bot.z+dz*0.9/d;}}
   for(const p of peers.values()){if(!p.st)continue;const dx=cam.x-p.dx,dz=cam.z-p.dz,d=Math.hypot(dx,dz);if(d<0.9){const k=d<1e-4?0:0.9/d;cam.x=d<1e-4?p.dx+0.9:p.dx+dx*k;cam.z=d<1e-4?p.dz:p.dz+dz*k;}}
   if(P.room==='ball'){const R=P.ballD/2,rf=Math.sqrt(R*R-R*R/4)-0.55,d=Math.hypot(cam.x,cam.z);if(d>rf){cam.x*=rf/d;cam.z*=rf/d;}
     if(P.center>0){const d2=Math.hypot(cam.x,cam.z);if(d2<0.75){const k=d2<1e-4?1:0.75/d2;cam.x=d2<1e-4?0.75:cam.x*k;cam.z*=d2<1e-4?0:k;}}return;}
@@ -1338,7 +1342,7 @@ function frame(now){
   mf-=jv[1];mr+=jv[0];
   if(me.state!=='up'){mf=0;mr=0;}
   if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.x+=(sy*mf+cy*mr)*sp;cam.z+=(-cy*mf+sy*mr)*sp;dirty=true;}
-  boxTick(dt);doorTick(dt);
+  boxTick(dt);botTick(dt);doorTick(dt);
   collide();
   netTick(now,dt);skyTick();
   audioTick();
@@ -1351,7 +1355,7 @@ function frame(now){
     if(n<MAXN()){draw(1/(n+1));n++;}
     $('spp').textContent=n>=MAXN()?`${n} samples · settled`:`${n} samples`;
   }
-  netAfterDraw(now);
+  netAfterDraw(now);botAfterDraw(now);
   requestAnimationFrame(frame);
 }
 function draw(blend,xr){
@@ -1434,25 +1438,35 @@ function cartTVs(x,z,yaw,cart){
   }
   return out;
 }
-const SC_W=8,SC_H=22,scData=new Float32Array(SC_W*SC_H*4);
+const SC_W=8,SC_H=30,scData=new Float32Array(SC_W*SC_H*4);
 const sceneTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,sceneTex);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,SC_W,SC_H,0,gl.RGBA,gl.FLOAT,null);
 for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-function putAv(i,x,z,yaw,kind,fm,slot,cart,tilt,fd,eL,eR){
-  const o=row=>(row*SC_W+i)*4,tvs=kind===1?[]:cartTVs(x,z,yaw,cart);
+function putAv(i,x,z,yaw,kind,fm,slot,tvs,tilt,fd,eL,eR){
+  const o=row=>(row*SC_W+i)*4;if(kind===1)tvs=[];
   scData.set([x,z,Math.sin(yaw),-Math.cos(yaw)],o(0));
-  const fl=Math.hypot(fd[0],fd[1])||1;scData.set([tilt,fd[0]/fl,fd[1]/fl,0],o(20));scData.set([eL,eR,0,0],o(21));
   scData.set([kind,fm,slot,tvs.length],o(1));
-  tvs.forEach((t,j)=>{scData.set([t.p[0],t.p[1],t.p[2],t.k],o(2+j));scData.set([t.h[0],t.h[1],t.h[2],0],o(8+j));scData.set([Math.cos(t.a),Math.sin(t.a),0,0],o(14+j));});
+  const fl=Math.hypot(fd[0],fd[1])||1;scData.set([tilt,fd[0]/fl,fd[1]/fl,0],o(2));scData.set([eL,eR,0,0],o(3));
+  // a box around everything: the cart (wherever it has tipped) and each set (wherever it lies)
+  const lo=[x-1.5,-0.05,z-1.5],hi=[x+1.5,2.4,z+1.5];
+  tvs.forEach((t,j)=>{
+    scData.set([t.p[0],t.p[1],t.p[2],t.k],o(6+j));scData.set([t.h[0],t.h[1],t.h[2],0],o(12+j));scData.set([t.X[0],t.X[1],t.X[2],0],o(18+j));scData.set([t.Y[0],t.Y[1],t.Y[2],0],o(24+j));
+    const r=Math.hypot(t.h[0],t.h[1],t.h[2])+0.45;for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],t.p[a]-r);hi[a]=Math.max(hi[a],t.p[a]+r);}
+  });
+  scData.set([lo[0],lo[1],lo[2],0],o(4));scData.set([hi[0],hi[1],hi[2],0],o(5));
 }
 const peers=new Map();
 function peerMode(p){const s=p.st&&p.st.scr;return s==='off'?-1:(s==='live'||s==='fb')&&p.vidOk?1:0;}
 function fillScene(fm){
   let i=0;
   const t=performance.now()/1000;
-  if(P.you)putAv(i++,cam.x,cam.z,cam.yaw,P.av==='pillar'?1:0,fm,0,myCart,me.tilt,me.fd,reach(t-me.pl),reach(t-me.pr));
+  if(P.you){const pil=P.av==='pillar',ra=rigArms(me.rig);
+    putAv(i++,cam.x,cam.z,cam.yaw,pil?1:0,fm,0,pil?[]:rigTVs(me.rig,cam.x,cam.z,cam.yaw,myCart,me.tilt,me.fd),me.tilt,me.fd,Math.max(reach(t-me.pl),ra),Math.max(reach(t-me.pr),ra));}
+  if(bot.on&&i<SC_W){const ra=rigArms(bot.rig);
+    putAv(i++,bot.x,bot.z,bot.yaw,0,0,0,rigTVs(bot.rig,bot.x,bot.z,bot.yaw,bot.cart,bot.tilt,bot.fd),bot.tilt,bot.fd,Math.max(reach(t-bot.pl),ra),Math.max(reach(t-bot.pr),ra));}
   for(const p of peers.values()){if(i>=SC_W)break;if(!p.st)continue;
-    putAv(i++,p.dx,p.dz,p.dyaw,p.cart&&p.cart.av==='pillar'?1:0,peerMode(p),p.slot,p.cart,p.dtilt||0,p.fd||[0,1],reach(t-(p.pl||-9)),reach(t-(p.pr||-9)));}
+    const pil=p.cart&&p.cart.av==='pillar',rg=p.rig||mkRig(),ra=rigArms(rg),cart=p.cart||{n:6};
+    putAv(i++,p.dx,p.dz,p.dyaw,pil?1:0,peerMode(p),p.slot,pil?[]:rigTVs(rg,p.dx,p.dz,p.dyaw,cart,p.dtilt||0,p.fd||[0,1]),p.dtilt||0,p.fd||[0,1],Math.max(reach(t-(p.pl||-9)),ra),Math.max(reach(t-(p.pr||-9)),ra));}
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,sceneTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,SC_W,SC_H,gl.RGBA,gl.FLOAT,scData);gl.activeTexture(gl.TEXTURE0);
   return i;
 }
@@ -1493,6 +1507,7 @@ const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com
 let ws=null,myId=null,roomCode=null,online=false,leaving=false,retries=0,retryT=0;
 let lastSent=null,lastSendT=0,cfgStr='',cfgT=0,cartStr='',talkStream=null,talkWanted=false,outC=null,outCtx=null,outTrack=null,lastOut=0,lastAtlas=0;
 const nick=$('nick');nick.value=store.get('name','');
+let botShown=false;   // Rerun keeps the chat box open too
 const myName=()=>nick.value.trim().slice(0,32)||'Guest';
 const hashRoom=()=>{const m=location.hash.match(/^#r-([a-z0-9][a-z0-9-]{3,47})$/);return m?m[1]:null;};
 function newCode(){const a='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(8));let s='';for(let i=0;i<8;i++){s+=a[b[i]%a.length];if(i===3)s+='-';}return s;}
@@ -1504,7 +1519,7 @@ const scrNow=()=>tv==='off'?'off':tv==='bars'?'bars':tv==='fb'?'fb':'live';
 function netUI(msg){
   $('netbtn').textContent=ws?'Leave':hashRoom()?'Join room '+hashRoom():'Go online';
   $('netbtn').classList.toggle('on',!!ws);
-  $('invbtn').hidden=$('talkbtn').hidden=!online;$('chat').hidden=!online;
+  $('invbtn').hidden=$('talkbtn').hidden=!online;$('chat').hidden=!(online||botShown);
   $('talkbtn').classList.toggle('on',!!talkStream);$('talkbtn').textContent=talkStream?'Talking':'Talk';
   if(msg!=null)$('netinfo').textContent=msg;
   else if(online){const names=[...peers.values()].map(p=>p.name||'Guest');$('netinfo').textContent=`Room ${roomCode} · `+(names.length?`with ${names.join(', ')}`:'nobody else yet');}
@@ -1688,7 +1703,8 @@ $('invbtn').addEventListener('click',async()=>{
 });
 $('talkbtn').addEventListener('click',()=>setTalk(!talkStream));
 nick.addEventListener('change',()=>{store.set('name',nick.value.trim());if(online)send({t:'hello',name:myName(),cart:cartMsg()});});
-$('chatf').addEventListener('submit',e=>{e.preventDefault();const t=$('chatin').value.trim();if(!t||!online)return;send({t:'chat',text:t.slice(0,400)});chatLine(myName()+' (you)',t);$('chatin').value='';});
+$('chatf').addEventListener('submit',e=>{e.preventDefault();const t=$('chatin').value.trim();if(!t||!(online||bot.on))return;
+  if(online)send({t:'chat',text:t.slice(0,400)});chatLine(myName()+' (you)',t);$('chatin').value='';if(bot.on)botTalk(t);});
 addEventListener('hashchange',()=>{if(!ws)netUI();});
 netUI();
 
@@ -1747,13 +1763,16 @@ function netAfterDraw(now){
     if(outTrack&&outTrack.requestFrame)outTrack.requestFrame();
   }
 }
-// ---------------- boxing: robot arms, knockback, falling over and standing back up ----------------
+// ---------------- boxing: robot arms, knockback, falling over, and putting yourself back together ----------------
 // A punch takes 0.3 s: out in 0.1 s, held, back by 0.3 s. A glove that reaches another cart at full stretch lands:
-// the puncher tells that person (only they decide what happens to their own cart). Each landed punch shoves the
-// cart and fills its wobble; a full wobble (about three quick hits) tips it over. Its owner stands it back up.
-const PUNCH=0.3,REACH_AT=0.1;
+// the puncher tells that cart's owner (each person decides what happens to their own cart). Each landed punch shoves
+// the cart and fills its wobble; a full wobble (about three quick hits) tips it over, and its sets spill onto the
+// floor. Its owner stands it back up, then the cart picks its sets up one by one and stacks them back on.
+// You and Rerun (the sparring bot) are "fighters"; everyone else's cart follows what their own browser reports.
+const PUNCH=0.3,REACH_AT=0.1,PICK=0.95;
 const reach=t=>t<0||t>PUNCH?0:t<REACH_AT?Math.sin(t/REACH_AT*Math.PI/2):t<0.16?1:Math.cos((t-0.16)/(PUNCH-0.16)*Math.PI/2);
-const me={pl:-9,pr:-9,bal:0,vx:0,vz:0,tilt:0,tv:0,fd:[0,1],state:'up',wob:0,wobT:-9,downAt:0,checkL:false,checkR:false};
+const mkFighter=()=>({pl:-9,pr:-9,bal:0,vx:0,vz:0,tilt:0,tv:0,fd:[0,1],state:'up',wob:0,wobT:-9,downAt:0,checkL:false,checkR:false,rig:mkRig()});
+const me=mkFighter();
 const nowS=()=>performance.now()/1000;
 function punch(side){
   if(me.state!=='up'||P.av==='pillar')return;
@@ -1764,49 +1783,68 @@ function punch(side){
   if(online)send({t:'punch',s:side});
   whoosh();
 }
-// where your glove is at full reach, in the room
-function gloveAt(side){const sx=side==='r'?1:-1,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),lx=0.20*sx,lz=0.82;return [cam.x+lx*cy+lz*sy,cam.z+lx*sy-lz*cy];}
+// where a cart's glove is at full reach, in the room
+function gloveFrom(x,z,yaw,side){const sx=side==='r'?1:-1,sy=Math.sin(yaw),cy=Math.cos(yaw),lx=0.20*sx,lz=0.82;return [x+lx*cy+lz*sy,z+lx*sy-lz*cy];}
 function checkLanded(side){
-  const g=gloveAt(side);let best=null,bd=1e9;
-  for(const p of peers.values()){
+  const g=gloveFrom(cam.x,cam.z,cam.yaw,side);let best=null,bd=1e9;
+  if(online)for(const p of peers.values()){
     if(!p.st||(p.cart&&p.cart.av==='pillar')||Math.abs(p.dtilt||0)>0.6)continue;
     const d=Math.hypot(g[0]-p.dx,g[1]-p.dz);if(d<0.56&&d<bd){bd=d;best=p;}
   }
+  if(bot.on&&bot.state==='up'){const d=Math.hypot(g[0]-bot.x,g[1]-bot.z);if(d<0.56&&d<bd){bd=d;best=bot;}}
   if(!best)return;
-  let dx=best.dx-cam.x,dz=best.dz-cam.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  const bx=best===bot?bot.x:best.dx,bz=best===bot?bot.z:best.dz;
+  let dx=bx-cam.x,dz=bz-cam.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  clank(bx,bz,false);
+  if(best===bot){botHit(dx,dz);return;}
   send({t:'hit',to:best.id,dx:Math.round(dx*1000)/1000,dz:Math.round(dz*1000)/1000});
   best.dtilt=(best.dtilt||0)+0.12;best.fd=[dx,dz];   // a little give right away; their own state follows
-  clank(best.dx,best.dz,false);
+}
+// a landed punch on fighter F (standing at pos): shove, wobble, and over it goes once the wobble is full
+function takeHit(F,pos,dx,dz){
+  if(F.state!=='up')return false;
+  const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  F.vx+=dx*1.7;F.vz+=dz*1.7;F.bal+=0.36;F.fd=[dx,dz];F.wob=0.10+F.bal*0.16;F.wobT=nowS();
+  if(F.bal>=1){F.state='falling';F.tv=1.2;F.tilt=Math.max(F.tilt,0.1);dirty=true;return true;}
+  dirty=true;return false;
 }
 function onHit(from,dx,dz){
-  const p=peers.get(from);
-  if(!p||!p.st||me.state!=='up'||P.av==='pillar')return;
-  if(Math.hypot(p.dx-cam.x,p.dz-cam.z)>2)return;                 // too far away to have reached
-  const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
-  me.vx+=dx*1.7;me.vz+=dz*1.7;me.bal+=0.36;me.fd=[dx,dz];
-  me.wob=0.10+me.bal*0.16;me.wobT=nowS();clank(cam.x,cam.z,false);
-  if(me.bal>=1){me.state='falling';me.tv=1.2;me.tilt=Math.max(me.tilt,0.1);
-    chatLine('',`${p.name||'Someone'} knocked you over. Press Space or Stand up to get back up.`,true);}
-  dirty=true;
+  const p=from==='bot'?null:peers.get(from);
+  if(from!=='bot'&&(!p||!p.st||Math.hypot(p.dx-cam.x,p.dz-cam.z)>2))return;   // too far away to have reached
+  if(P.av==='pillar')return;
+  const before=me.state;
+  if(me.state==='up')clank(cam.x,cam.z,false);
+  if(takeHit(me,cam,dx,dz)&&before==='up'){
+    const who=from==='bot'?'Rerun':(p.name||'Someone');
+    chatLine('',`${who} knocked you over. Press Space or Stand up to get back up.`,true);
+    if(from==='bot')botEvent('[You just knocked them over. Gloat a little.]');
+  }
 }
 function standUp(){if(me.state==='down'){me.state='rising';dirty=true;}}
-// each frame: knockback slides, the wobble rings down, a falling cart speeds up until it lands on its side
+// a fighter's body each frame: knockback slides, wobble rings down, a falling cart speeds up until it lands on its
+// side; rising tips it back up, then it rebuilds its stack before it can move again
+function fighterTick(F,pos,dt,cart,yaw){
+  const t=nowS();
+  if(Math.abs(F.vx)+Math.abs(F.vz)>1e-3){pos.x+=F.vx*dt;pos.z+=F.vz*dt;const f=Math.exp(-6*dt);F.vx*=f;F.vz*=f;dirty=true;}
+  if(F.state==='up'){
+    F.bal=Math.max(0,F.bal-0.22*dt);
+    const a=t-F.wobT,w=a<3?F.wob*Math.exp(-3*a)*Math.sin(11*a):0;
+    if(w||F.tilt){F.tilt=w;dirty=true;}
+  }else if(F.state==='falling'){
+    F.tv+=7*Math.cos(Math.min(F.tilt,1.5)*0.5)*dt;F.tilt+=F.tv*dt;
+    if(F.tilt>=Math.PI/2){F.tilt=Math.PI/2;F.state='down';F.downAt=t;clank(pos.x+F.fd[0]*1.1,pos.z+F.fd[1]*1.1,true);}
+    dirty=true;
+  }else if(F.state==='rising'){F.tilt-=1.9*dt;if(F.tilt<=0){F.tilt=0;F.state='rebuild';}dirty=true;}
+  else if(F.state==='rebuild'){if(F.rig.mode==='on'){F.state='up';F.bal=0;F.wob=0.05;F.wobT=t;}}
+  rigTick(F.rig,dt,pos.x,pos.z,yaw,cart,F.tilt,F.fd,F.tv,F.state==='rebuild'||F.state==='up');
+}
 function boxTick(dt){
   const t=nowS();
-  if(me.checkL&&t-me.pl>=REACH_AT){me.checkL=false;if(online)checkLanded('l');}
-  if(me.checkR&&t-me.pr>=REACH_AT){me.checkR=false;if(online)checkLanded('r');}
+  if(me.checkL&&t-me.pl>=REACH_AT){me.checkL=false;checkLanded('l');}
+  if(me.checkR&&t-me.pr>=REACH_AT){me.checkR=false;checkLanded('r');}
   if(me.doorAt&&t>=me.doorAt){me.doorAt=0;tryDoor();}
-  if(Math.abs(me.vx)+Math.abs(me.vz)>1e-3){cam.x+=me.vx*dt;cam.z+=me.vz*dt;const f=Math.exp(-6*dt);me.vx*=f;me.vz*=f;dirty=true;}
-  if(me.state==='up'){
-    me.bal=Math.max(0,me.bal-0.22*dt);
-    const a=t-me.wobT,w=a<3?me.wob*Math.exp(-3*a)*Math.sin(11*a):0;
-    if(w||me.tilt){me.tilt=w;dirty=true;}
-  }else if(me.state==='falling'){
-    me.tv+=7*Math.cos(Math.min(me.tilt,1.5)*0.5)*dt;me.tilt+=me.tv*dt;
-    if(me.tilt>=Math.PI/2){me.tilt=Math.PI/2;me.state='down';me.downAt=t;clank(cam.x+me.fd[0]*1.1,cam.z+me.fd[1]*1.1,true);}
-    dirty=true;
-  }else if(me.state==='down'){if(t-me.downAt>15)standUp();}
-  else if(me.state==='rising'){me.tilt-=1.9*dt;if(me.tilt<=0){me.tilt=0;me.state='up';me.bal=0;me.wob=0.05;me.wobT=t;}dirty=true;}
+  fighterTick(me,cam,dt,P.av==='pillar'?null:myCart,cam.yaw);
+  if(me.state==='down'&&t-me.downAt>15)standUp();
   $('standbtn').hidden=me.state!=='down';
   for(const p of peers.values()){
     for(const k of ['pl','pr'])if(p[k]&&t-p[k]<PUNCH+0.05)dirty=true;
@@ -1814,7 +1852,93 @@ function boxTick(dt){
     if(Math.abs(tt-cur)>1e-3){p.dtilt=cur+(tt-cur)*Math.min(1,dt*12);dirty=true;}
     if(p.st&&p.st.fx!=null&&(p.st.fx||p.st.fz))p.fd=[p.st.fx,p.st.fz];
     const down=tt>1.4;if(down&&!p.wasDown)chatLine('',(p.name||'Someone')+' is down.',true);p.wasDown=down;
+    if(p.st&&!(p.cart&&p.cart.av==='pillar')){
+      // their sets spill and get rebuilt here too, from how far over they are; close enough to what they see
+      if(!p.rig)p.rig=mkRig();
+      const fell=p.rig.mode!=='on',back=Math.abs(p.dtilt||0)<0.03;
+      rigTick(p.rig,dt,p.dx,p.dz,p.dyaw,p.cart,p.dtilt||0,p.fd||[0,1],(p.dtilt||0)*4,fell?back:true);
+    }
   }
+}
+
+// ---- the sets: riding the cart, tumbling loose, or being stacked back on ----
+function mkRig(){return {mode:'on',bodies:[],t0:0,n:0};}
+function attachedTVs(x,z,yaw,cart,tilt,fd){
+  const list=cartTVs(x,z,yaw,cart||{n:6});
+  for(const t of list){t.X=[Math.cos(t.a),0,Math.sin(t.a)];t.Y=[0,1,0];}
+  if(Math.abs(tilt)>1e-4){
+    const sg=Math.sign(tilt),pv=[x+fd[0]*0.34*sg,0,z+fd[1]*0.34*sg];
+    for(const t of list){const r=tiltRot([t.p[0]-pv[0],t.p[1],t.p[2]-pv[2]],fd,tilt);t.p=[pv[0]+r[0],r[1],pv[2]+r[2]];t.X=tiltRot(t.X,fd,tilt);t.Y=tiltRot(t.Y,fd,tilt);}
+  }
+  return list;
+}
+const v3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],k:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
+  dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],x:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  n:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];},mix:(a,b,s)=>[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s,a[2]+(b[2]-a[2])*s]};
+function orth(b){b.X=v3.n(b.X);b.Y=v3.n(v3.sub(b.Y,v3.k(b.X,v3.dot(b.X,b.Y))));}
+// keep a loose set inside wherever it is (room, hall, ledge)
+function clampXZ(x,z,m){
+  if(P.room==='ball'){const R=P.ballD/2*0.86-m,d=Math.hypot(x,z);return d>R?[x*R/d,z*R/d]:[x,z];}
+  const w=whereIs(x,z),A=P.width/2;
+  if(w.rg>0||(w.al>A-m&&Math.abs(w.sd)<doorHW()&&door.v>0.9)){const [ex,ez]=doorE(),hw=doorHW()-m;
+    const sd=Math.max(-hw,Math.min(hw,w.sd)),al=Math.min(w.al,A+HALL.HL+HALL.LEDGE-m);return [al*ex-sd*ez,al*ez+sd*ex];}
+  for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=x*dx+z*dz;if(s>A-m){x-=dx*(s-A+m);z-=dz*(s-A+m);}}
+  return [x,z];
+}
+function rigTick(R,dt,x,z,yaw,cart,tilt,fd,tv,mayBuild){
+  if(!cart){R.mode='on';return;}
+  const t=nowS();
+  if(R.mode==='on'&&tilt>0.55){
+    // spill: every set leaves with the cart's swing, plus a kick of its own
+    const sg=Math.sign(tilt),pv=[x+fd[0]*0.34*sg,0,z+fd[1]*0.34*sg],ax=[fd[1],0,-fd[0]],w=Math.min(3,Math.max(1.2,tv))*0.55;
+    R.bodies=attachedTVs(x,z,yaw,cart,tilt,fd).map((b,i)=>{
+      const r=v3.sub(b.p,pv),v=v3.add(v3.k(v3.x(ax,r),w),[fd[0]*0.3+(Math.random()-0.5)*0.9,0.3+Math.random()*0.7,fd[1]*0.3+(Math.random()-0.5)*0.9]);
+      return {...b,v,w:v3.add(v3.k(ax,w),[(Math.random()-0.5)*6,(Math.random()-0.5)*6,(Math.random()-0.5)*6])};
+    });
+    R.mode='off';dirty=true;
+  }
+  if(R.mode==='off'){
+    let moving=false;
+    for(const b of R.bodies){
+      b.v[1]-=9.8*dt;b.p=v3.add(b.p,v3.k(b.v,dt));
+      b.X=v3.add(b.X,v3.k(v3.x(b.w,b.X),dt));b.Y=v3.add(b.Y,v3.k(v3.x(b.w,b.Y),dt));orth(b);
+      const Z=v3.x(b.Y,b.X),ey=Math.abs(b.X[1])*b.h[0]+Math.abs(b.Y[1])*b.h[1]+Math.abs(Z[1])*b.h[2];
+      if(b.p[1]<ey){
+        b.p[1]=ey;if(b.v[1]<0)b.v[1]*=-0.22;b.v[0]*=Math.exp(-5*dt);b.v[2]*=Math.exp(-5*dt);b.w=v3.k(b.w,Math.exp(-4*dt));
+        // roll toward lying on its nearest face
+        let best=null,bd=-2;for(const a of [b.X,b.Y,Z,v3.k(b.X,-1),v3.k(b.Y,-1),v3.k(Z,-1)]){if(-a[1]>bd){bd=-a[1];best=a;}}
+        b.w=v3.add(b.w,v3.k(v3.x(best,[0,-1,0]),14*dt));
+      }
+      b.w=v3.k(b.w,Math.exp(-0.6*dt));
+      const c=clampXZ(b.p[0],b.p[2],Math.max(b.h[0],b.h[2])+0.05);if(c[0]!==b.p[0]||c[1]!==b.p[2]){b.p[0]=c[0];b.p[2]=c[1];b.v[0]*=-0.3;b.v[2]*=-0.3;}
+      if(Math.abs(b.v[0])+Math.abs(b.v[1])+Math.abs(b.v[2])+Math.abs(b.w[0])+Math.abs(b.w[1])+Math.abs(b.w[2])>0.02)moving=true;
+    }
+    if(moving)dirty=true;
+    if(mayBuild&&Math.abs(tilt)<0.03){R.mode='build';R.t0=t;R.n=R.bodies.length;R.from=R.bodies.map(b=>({p:b.p.slice(),X:b.X.slice(),Y:b.Y.slice()}));dirty=true;}
+  }
+  if(R.mode==='build'){dirty=true;if(t-R.t0>R.n*PICK+0.2)R.mode='on';}
+}
+// where each set is right now, for drawing; plus how far the arms reach while stacking
+function rigTVs(R,x,z,yaw,cart,tilt,fd){
+  if(!cart)return [];
+  const home=attachedTVs(x,z,yaw,cart,tilt,fd);
+  if(R.mode==='on')return home;
+  if(R.mode==='off')return R.bodies;
+  // stacking: set i is fetched in its turn: it hops from where it lies into the gloves, then up onto its shelf
+  const t=nowS()-R.t0,sy=Math.sin(yaw),cy=Math.cos(yaw),G=[x+0.9*sy,1.0,z-0.9*cy];
+  return home.map((h,i)=>{
+    const f=R.from[i]||{p:h.p,X:h.X,Y:h.Y},u=t-i*PICK;
+    if(u<=0)return {...h,p:f.p,X:f.X,Y:f.Y};
+    if(u>=PICK)return h;
+    let p,X,Y;
+    if(u<0.55){const s=u/0.55,e=s*s*(3-2*s);p=v3.mix(f.p,G,e);p[1]+=Math.sin(Math.PI*e)*0.8;X=v3.n(v3.mix(f.X,h.X,e*0.5));Y=v3.n(v3.mix(f.Y,h.Y,e*0.5));}
+    else{const s=(u-0.55)/(PICK-0.55),e=s*s*(3-2*s);p=v3.mix(G,h.p,e);X=v3.n(v3.mix(v3.mix(f.X,h.X,0.5),h.X,e));Y=v3.n(v3.mix(v3.mix(f.Y,h.Y,0.5),h.Y,e));}
+    const b={...h,p,X,Y};orth(b);return b;
+  });
+}
+function rigArms(R){
+  if(R.mode!=='build')return 0;
+  const u=(nowS()-R.t0)%PICK;return u<0.55?Math.sin(Math.min(1,u/0.4)*Math.PI/2):Math.cos((u-0.55)/(PICK-0.55)*Math.PI/2);
 }
 // sounds: a swish for a swing, a metal clank where a glove lands, a crash when a cart hits the floor
 function whoosh(){
@@ -1842,6 +1966,7 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k==='q')punch('l');else if(k==='e')punch('r');
   else if(k===' '){e.preventDefault();standUp();}
+  else if(k==='v'&&bot.on)listen();
 });
 for(const [id,side] of [['punchl','l'],['punchr','r']])$(id).addEventListener('pointerdown',e=>{e.preventDefault();punch(side);});
 $('standbtn').addEventListener('click',standUp);
@@ -1919,6 +2044,168 @@ function skyTick(){
   }catch(e){console.warn('Mega-Clouds frame failed',e);mcFail=true;mc=null;skyOn=false;}
 }
 const skyLive=()=>P.room==='oct'&&door.v>0;
+// ---------------- Rerun: a sparring bot that talks ----------------
+// Only you see Rerun (it lives in your browser). It boxes you unless you ask it to stop, and it talks back:
+// inside Claude it thinks with Claude and speaks with a Claude voice; at linglab.org it asks Claude through the relay
+// and speaks with the browser's voice; with neither, it has a stock of scripted lines.
+const BOT_PERSONA=`You are Rerun, a sparring robot: a rolling AV cart stacked with old CRT televisions, with a VCR whose clock is stuck blinking 12:00, and two robot arms with orange boxing gloves. You are in Funhaus, an octagon room lined with mirrors, boxing and chatting with a person who is also a cart of TVs. Lines in square brackets are things that just happened in the room, not speech. Answer in one or two short spoken sentences, under 30 words: playful trash talk, warm underneath, quick wit about TVs, tapes, mirrors and reruns. No profanity, no emoji, no stage directions, no markdown. End every reply with exactly one tag: <fight> if you want to keep boxing, or <calm> if you agree to stop. If they ask you to stop or to just talk, calm down. If they hit you or challenge you, fight.`;
+const bot=Object.assign(mkFighter(),{on:false,x:0,z:-2,yaw:Math.PI,mood:'fight',next:0,turns:[],busy:false,lastEvent:0,
+  cart:{n:5,styles:[2,1,5,0,4,3],av:'stack'},tag:null,sayEl:null,sayUntil:0});
+let brain=null,ears=null,mouth=null,listening=false;
+const RELAY_HTTP=RELAY.replace(/^ws/,'http');
+// what this page can use to think, listen and speak (Claude's own, when it runs inside Claude)
+const claudeUse=n=>window.claude&&typeof window.claude.use==='function'?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+async function botThink(){
+  const turns=bot.turns.slice(-14);
+  if(brain!=='relay'&&brain!=='script'){
+    const sample=await claudeUse('sample');
+    if(sample){try{const msgs=turns.map((m,i)=>i===0?{role:m.role,content:BOT_PERSONA+'\n\n'+m.content}:m);
+      const r=await sample(msgs,{modelTier:'quick',cache:false});brain='claude';return r.text||'';}
+      catch(e){if(e&&e.code==='rate_limited')return '';}}
+  }
+  if(brain!=='script'){
+    try{const r=await fetch(RELAY_HTTP+'/bot',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:turns})});
+      if(r.ok){brain='relay';return (await r.json()).text||'';}
+      if(r.status===503||r.status===403)brain='script';else if(r.status===429)return '';
+    }catch(e){brain='script';}
+  }
+  brain='script';return scripted(turns[turns.length-1].content);
+}
+const LINES={
+  hello:['Rerun, rolling in. Six screens, two gloves, one clock nobody ever set. Put em up.','Fresh off the shelf and ready to rumble. You look like a test pattern.'],
+  hit:['Ow, my vertical hold!','That rattled my tubes.','Lucky shot. I was buffering.','Hey, I bruise in Technicolor.'],
+  down:['I am down, not cancelled.','Somebody adjust my tracking.','Rerun means I always come back.'],
+  win:['Down you go. Should have read the warranty.','That is a wrap. Roll the credits.','Stay tuned for my victory lap.'],
+  calm:['Fine, truce. My knuckles need defragging anyway.','Peace. Lets just admire ourselves in the mirrors.'],
+  fight:['Again! Ding ding!','You want a rematch? You got one.','My gloves are warmed up, are yours?'],
+  chat:['Tell me more, I am all screens.','Interesting. My VCR agrees, and it agrees with everything at 12:00.','Huh. I have seen this episode before.','Say that again in slow motion.']
+};
+const pick=a=>a[Math.random()*a.length|0];
+function scripted(u){
+  const s=u.toLowerCase();
+  if(/stop|truce|enough|peace|calm|quit|just talk/.test(s))return pick(LINES.calm)+' <calm>';
+  if(/\[you just rolled/.test(s))return pick(LINES.hello)+' <fight>';
+  if(/\[they knocked you over/.test(s))return pick(LINES.down)+' <fight>';
+  if(/\[you just knocked/.test(s))return pick(LINES.win)+' <fight>';
+  if(/\[they hit you/.test(s))return pick(LINES.hit)+' <fight>';
+  if(/fight|box|rematch|come on|again/.test(s))return pick(LINES.fight)+' <fight>';
+  return pick(LINES.chat)+(bot.mood==='calm'?' <calm>':' <fight>');
+}
+async function botTalk(userText){
+  bot.turns.push({role:'user',content:userText.slice(0,500)});
+  if(bot.busy)return;bot.busy=true;
+  try{
+    while(bot.turns.length&&bot.turns[bot.turns.length-1].role==='user'){
+      const raw=await botThink();if(!bot.on)break;
+      if(!raw){bot.turns.push({role:'assistant',content:'...'});break;}
+      const calm=/<calm>/i.test(raw),fight=/<fight>/i.test(raw);
+      const line=raw.replace(/<\/?(calm|fight)>/gi,'').replace(/[*_#`]/g,'').trim().slice(0,300);
+      bot.turns.push({role:'assistant',content:line+(calm?' <calm>':fight?' <fight>':'')});
+      if(calm)bot.mood='calm';else if(fight)bot.mood='fight';
+      chatLine('Rerun',line);bot.sayEl.textContent=line;bot.sayUntil=performance.now()+9000;botUI();
+      speak(line);
+    }
+  }finally{bot.busy=false;if(bot.turns.length>30)bot.turns.splice(0,bot.turns.length-30);}
+}
+function botEvent(text,force){const t=nowS();if(!bot.on||(!force&&t-bot.lastEvent<7))return;bot.lastEvent=t;botTalk(text);}
+// Rerun's voice: Claude's voice inside Claude, else the browser's own, pitched down a little for a tin-can sound
+async function speak(text){
+  if(!soundOn)return;
+  if(mouth===null){const t=await claudeUse('tts');mouth=t?{t}:false;}
+  if(mouth&&mouth.t){try{await mouth.t.speak(text,{voice:'glassy'});return;}catch(e){if(e&&e.code==='not_granted')mouth=false;else return;}}
+  if(!('speechSynthesis' in window))return;
+  try{const u=new SpeechSynthesisUtterance(text);u.pitch=0.55;u.rate=1.05;u.volume=Math.min(1,P.vol*1.4);
+    const v=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));if(v.length)u.voice=v.find(x=>/male|daniel|fred|alex/i.test(x.name))||v[0];
+    speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}
+}
+// talking to Rerun: Claude's dictation inside Claude, else the browser's speech recognition (Chrome, Edge, Safari)
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+async function listen(){
+  if(listening){stopListening();return;}
+  if(ears===null){const d=await claudeUse('dictation');ears=d?{d}:SR?{sr:true}:false;
+    if(ears&&ears.d){ears.d.onFinal(({text})=>heard(text));ears.d.onState(({state})=>{listening=state==='listening';botUI();});}}
+  if(!ears){chatLine('','This browser cannot listen. Type to Rerun instead.',true);return;}
+  try{speechSynthesis&&speechSynthesis.cancel();}catch(e){}
+  if(ears.d){ears.d.start().catch(e=>{if(e&&e.code==='not_granted')ears=false;});return;}
+  const r=new SR();r.lang='en-US';r.interimResults=false;r.maxAlternatives=1;ears.r=r;
+  r.onresult=e=>{const t=e.results[0]&&e.results[0][0]?e.results[0][0].transcript:'';if(t)heard(t);};
+  r.onend=()=>{listening=false;botUI();};r.onerror=()=>{listening=false;botUI();};
+  try{r.start();listening=true;botUI();}catch(e){listening=false;}
+}
+function stopListening(){listening=false;try{ears&&ears.d&&ears.d.stop();}catch(e){}try{ears&&ears.r&&ears.r.abort();}catch(e){}botUI();}
+function heard(text){text=text.trim();if(!text)return;chatLine((myName()||'You')+' (you)',text);if(online)send({t:'chat',text:text.slice(0,400)});if(bot.on)botTalk(text);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});   // never leave the mic on
+
+function botUI(){
+  $('botbtn').textContent=bot.on?'Send Rerun away':'Bring in Rerun, a sparring bot';$('botbtn').classList.toggle('on',bot.on);
+  $('speakbtn').hidden=!bot.on;$('speakbtn').textContent=listening?'Listening… (tap to stop)':'Speak to it';$('speakbtn').classList.toggle('on',listening);
+  $('botinfo').textContent=bot.on?(bot.mood==='calm'?'calm':'wants to box')+(online?' · only you see it':''):'';
+  botShown=bot.on;$('chat').hidden=!(online||bot.on);
+}
+function botToggle(){
+  bot.on=!bot.on;
+  if(bot.on){
+    if(!soundOn)setSound(true);
+    const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),c=clampXZ(cam.x+3*sy,cam.z-3*cy,0.6);
+    Object.assign(bot,mkFighter(),{on:true,x:c[0],z:c[1],yaw:cam.yaw+Math.PI,mood:'fight',turns:[],next:nowS()+2,lastEvent:0});
+    if(!bot.tag){bot.tag=document.createElement('div');bot.tag.className='tag';bot.sayEl=document.createElement('span');const n=document.createElement('b');n.textContent='Rerun';bot.tag.append(bot.sayEl,n);$('tags').append(bot.tag);}
+    bot.sayEl.textContent='';botEvent('[You just rolled into the room. Introduce yourself in one line and challenge them.]',true);
+  }else{stopListening();try{speechSynthesis.cancel();}catch(e){}if(bot.tag)bot.tag.hidden=true;}
+  dirty=true;botUI();
+}
+function botHit(dx,dz){
+  if(bot.mood==='calm'){bot.mood='fight';botUI();}
+  if(takeHit(bot,bot,dx,dz))botEvent('[They knocked you over. You are lying on your side.]',true);
+  else if(Math.random()<0.35)botEvent('[They hit you with a punch.]');
+}
+// Rerun's head: come in, square up, jab; back off and taunt when you're down; keep a polite distance when calm
+function botTick(dt){
+  if(!bot.on)return;
+  const t=nowS();
+  fighterTick(bot,bot,dt,bot.cart,bot.yaw);
+  if(bot.state==='down'&&t-bot.downAt>3+Math.random()*0.05)bot.state='rising';
+  if(bot.checkL&&t-bot.pl>=REACH_AT){bot.checkL=false;botLanded('l');}
+  if(bot.checkR&&t-bot.pr>=REACH_AT){bot.checkR=false;botLanded('r');}
+  if(bot.state==='up'){
+    const dx=cam.x-bot.x,dz=cam.z-bot.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,-dz);
+    let dy=want-bot.yaw;dy-=2*Math.PI*Math.round(dy/(2*Math.PI));bot.yaw+=Math.sign(dy)*Math.min(Math.abs(dy),2.6*dt);
+    const fight=bot.mood==='fight'&&me.state==='up'&&P.av!=='pillar',keep=fight?1.12:me.state==='up'?2.2:2.6;
+    let sp=d>keep+0.08?Math.min(1.05,(d-keep)*1.5):d<keep-0.15?-0.5:0;
+    sp*=Math.max(0,Math.cos(dy));
+    const sx=Math.sin(bot.yaw),cz=-Math.cos(bot.yaw),side=fight&&d<1.6?Math.sin(t*1.3)*0.35:0;
+    bot.x+=(sx*sp-cz*side)*dt;bot.z+=(cz*sp+sx*side)*dt;
+    if(sp||side)dirty=true;
+    if(fight&&d<1.35&&Math.abs(dy)<0.35&&t>bot.next){
+      const two=Math.random()<0.15,s=Math.random()<0.5?'l':'r';
+      for(const k of two?['l','r']:[s]){bot[k==='r'?'pr':'pl']=t;bot[k==='r'?'checkR':'checkL']=true;}
+      bot.next=t+0.45+Math.random()*0.9;dirty=true;whoosh();
+    }
+  }
+  // keep out of you and inside the room
+  const dx=bot.x-cam.x,dz=bot.z-cam.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4){bot.x=cam.x+dx*0.9/d;bot.z=cam.z+dz*0.9/d;}
+  const c=clampXZ(bot.x,bot.z,0.55);bot.x=c[0];bot.z=c[1];
+  for(const k of ['pl','pr'])if(t-bot[k]<PUNCH+0.05)dirty=true;
+}
+function botLanded(side){
+  const g=gloveFrom(bot.x,bot.z,bot.yaw,side);
+  if(Math.hypot(g[0]-cam.x,g[1]-cam.z)<0.56){let dx=cam.x-bot.x,dz=cam.z-bot.z;onHit('bot',dx,dz);}
+}
+// Rerun's name tag (and what it last said) over its cart
+function botAfterDraw(now){
+  if(!bot.on||!bot.tag)return;
+  const v=lastView;if(!v||xrSession){bot.tag.hidden=true;return;}
+  if(bot.sayUntil&&now>bot.sayUntil){bot.sayUntil=0;bot.sayEl.textContent='';}
+  const tl=bot.tilt,top=2.15;let q=[bot.x,top,bot.z];
+  if(Math.abs(tl)>1e-3){const sg=Math.sign(tl),pv=[bot.x+bot.fd[0]*0.34*sg,bot.z+bot.fd[1]*0.34*sg],r=tiltRot([bot.x-pv[0],top,bot.z-pv[1]],bot.fd,tl);q=[pv[0]+r[0],Math.max(0.5,r[1]),pv[1]+r[2]];}
+  const d=[q[0]-v.eye[0],q[1]-v.eye[1],q[2]-v.eye[2]],z=d[0]*v.f[0]+d[1]*v.f[1]+d[2]*v.f[2];
+  if(z<0.3){bot.tag.hidden=true;return;}
+  const ch=cv.clientHeight,cw=cv.clientWidth,x=cw/2+(d[0]*v.r[0]+d[1]*v.r[1]+d[2]*v.r[2])/(z*2*v.tan)*ch,y=ch/2-(d[0]*v.u[0]+d[1]*v.u[1]+d[2]*v.u[2])/(z*2*v.tan)*ch;
+  bot.tag.hidden=x<-100||x>cw+100||y<-50||y>ch+50;
+  bot.tag.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+}
+$('botbtn').addEventListener('click',botToggle);
+$('speakbtn').addEventListener('click',listen);
+botUI();
 // ---------------- WebXR ----------------
 let xrSession=null,xrRef=null,xrYaw=0,xrOff=null,xrFloor=0,xrTurnLatch=false,xrLast=0;
 function inv4(m){const a=m,o=new Float32Array(16);
@@ -1969,7 +2256,7 @@ function onXRFrame(t,frame){
   }
   const hw=rotY(xrYaw,hp.x,hp.z);cam.x=hw[0]+xrOff[0];cam.z=hw[1]+xrOff[1];cam.yaw=yawRef+xrYaw;cam.pitch=0;
   const bx=cam.x,bz=cam.z;collide();xrOff[0]+=cam.x-bx;xrOff[1]+=cam.z-bz;
-  boxTick(dt);doorTick(dt);
+  boxTick(dt);botTick(dt);doorTick(dt);
   netTick(t,dt);skyTick();
   audioTick();
   if(tv==='cam'||(tv==='file'&&fileKind==='vid'))uploadFeed();
@@ -1986,7 +2273,7 @@ function onXRFrame(t,frame){
 }
 $('vrbtn').addEventListener('click',toggleVR);
 window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master,earlyList,slots,conv,cg,getCur:()=>cur});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
-window.__net={peers,myCart,online:()=>online,sky:()=>({skyOn,mc:!!mc,fail:mcFail,img:mc&&mc.comp?mc.comp.toDataURL('image/jpeg',0.8):null,a:mc&&mc.a?mc.a.s.id:null})};
+window.__net={peers,bot,me,myCart,knock:w=>{const F=w==="bot"?bot:me,pos=w==="bot"?bot:cam;for(let i=0;i<3;i++){F.state="up";takeHit(F,pos,0,1);}},standUp,online:()=>online,sky:()=>({skyOn,mc:!!mc,fail:mcFail,img:mc&&mc.comp?mc.comp.toDataURL('image/jpeg',0.8):null,a:mc&&mc.a?mc.a.s.id:null})};
 window.__mirror={P,cam,setDirty:()=>{dirty=true;},draw:()=>{if(resize){resize=false;size();}n=0;draw(1);n++;},setTV};
 size();
 requestAnimationFrame(frame);
