@@ -161,6 +161,11 @@ uniform mat3 uEyeRot;
 float gFoot=0.;
 float aa(float per){return clamp(2.-2.*gFoot/per,0.,1.);}
 uniform int uWallKind;
+// the door, its mirrored hallway and the pit at the end of it (octagon room only). e = the door wall's outward
+// direction; "al" is distance along e, "sd" sideways. Room: al<uA. Hall: uA..P0, |sd|<uHW, y 0..HH. Pit: P0..P1, |sd|<PW.
+uniform float uDoor,uHW,uSkyOn,uSkyT;uniform vec2 uE;uniform int uDW,uRg0;uniform sampler2D uSky;
+const float HH=2.8,HL=14.,PW=10.,TOP=90.,DEPTH=150.,LEDGE=2.6;
+const vec3 DAYL=vec3(0.55,0.68,0.9)*1.3;
 out vec4 frag;
 const float PI=3.14159265;
 const vec3 LCOL=vec3(1.0,0.84,0.66)*9.0;
@@ -492,20 +497,38 @@ float vis(vec3 p,vec3 L,float d){
 vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
   vec3 Lv=LPOS-p;float d2=dot(Lv,Lv);float d=sqrt(d2);vec3 L=Lv/d;
   float ndl=max(dot(n,L),0.),cl=uMode==1?1.:max(L.y,0.);
+  float al=dot(p.xz,uE),day=0.;
+  if(uMode==0&&al>uA+1e-3){
+    // outside the room the lamp only shows through the door; daylight comes down the hall from the pit
+    float a1=dot(LPOS.xz,uE),f=(al-uA)/(al-a1);vec3 q=mix(p,LPOS,f);
+    if(abs(dot(q.xz,vec2(-uE.y,uE.x)))>uHW*uDoor||q.y>HH)cl=0.;
+    day=exp(-max(uA+HL-al,0.)/4.);
+  }
   float v=(ndl>0.&&cl>0.)?vis(p+n*2e-3,L,d-0.05):0.;
   vec3 E=LCOL*cl*v/d2;
-  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y));
+  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.)));
   if(spec>0.){vec3 hh=normalize(L-rd);c+=E*spec*pow(max(dot(n,hh),0.),90.)*ndl*6.;}
   return c;
 }
-vec3 mirrorR(float ci){
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+// the sky over the pit: Mega-Clouds' overhead cloud field when it has loaded, else a plain painted one
+vec3 skyCol(vec3 d,float pa){
+  float y=max(d.y,0.03);vec2 q=d.xz/y;
+  if(uSkyOn>0.5){float lod=log2(max(pa*0.4/(y*y)*384.,1.));return pow(textureLod(uSky,q*0.4+0.5,lod).rgb,vec3(2.2))*1.1;}
+  vec3 c=mix(vec3(0.5,0.68,0.92),vec3(0.1,0.3,0.75),smoothstep(0.,0.9,d.y));
+  vec2 w=q*0.5+vec2(uSkyT*0.03,uSkyT*0.01);float n=0.,a=0.5;for(int i=0;i<5;i++){n+=a*vn(w);w*=2.03;a*=0.5;}
+  return mix(c,vec3(1.,0.98,0.95),smoothstep(0.5,0.75,n))*1.4;
+}
+vec3 mirrorRi(float ci,float ir){
   ci=clamp(ci,0.,1.);
   float F=0.0426+(1.-0.0426)*pow(1.-ci,5.);
   float st=sqrt(max(0.,1.-ci*ci))/1.52;float ct=sqrt(1.-st*st);
-  vec3 alpha=uIron*vec3(0.0045,0.0019,0.0040)+vec3(0.0002);
+  vec3 alpha=uIron*ir*vec3(0.0045,0.0019,0.0040)+vec3(0.0002);
   vec3 inner=uSilver*exp(-alpha*2.*uThick/ct);
   return F+(1.-F)*(1.-F)*inner/(1.-F*inner);
 }
+vec3 mirrorR(float ci){return mirrorRi(ci,1.);}
 vec3 floorCol(vec2 q){
   float w=0.13;float row=floor(q.y/w);float off=hash(vec2(row,3.1))*3.;float L=1.7;
   float seg=floor((q.x+off)/L);float h=hash(vec2(row,seg));
@@ -541,6 +564,7 @@ void main(){
   vec3 rd;
   if(uXR>0.5){vec2 ndc=(gl_FragCoord.xy-uVP.xy)/uVP.zw*2.-1.;vec4 v=uInvProj*vec4(ndc,1.,1.);rd=normalize(uEyeRot*normalize(v.xyz/v.w));}
   else{vec2 uv=(gl_FragCoord.xy+uJit-0.5*uRes)/uRes.y;rd=normalize(uF+uv.x*2.*uTan*uR+uv.y*2.*uTan*uU);}
+  int rg=uMode==0?uRg0:0;
   vec3 ro=uCam,thr=vec3(1.),col=vec3(0.),rprev=uCam;float pd=0.,pixA=2.*uTan/uRes.y,spr=0.,pdG=0.;
   float w=uWave*0.001;
   for(int b=0;b<128;b++){
@@ -560,6 +584,16 @@ void main(){
     if(uMode==1){
       vec3 oc=ro-vec3(0.,uSC,0.);float bb=dot(oc,rd);float hh=bb*bb-dot(oc,oc)+uSR*uSR;
       tw=-bb+sqrt(max(hh,0.));wi=-2;tc=1e9;
+    }
+    int hk=0;
+    if(rg>0){
+      // hall (1) and pit (2) are boxes of planes; hk says which face: 1/2 sides, 3 near end, 4 far end, 5 below, 6 above
+      vec2 e=uE,sv=vec2(-e.y,e.x);float al=dot(ro.xz,e),sd=dot(ro.xz,sv),ad=dot(rd.xz,e),sdd=dot(rd.xz,sv);
+      float hw=rg==1?uHW:PW,a0=rg==1?uA:uA+HL,a1=rg==1?uA+HL:uA+HL+2.*PW,yb=rg==1?0.:-DEPTH,yt=rg==1?HH:TOP,tb=1e9;
+      if(sdd>1e-7){float t=(hw-sd)/sdd;if(t<tb){tb=t;hk=1;}}else if(sdd<-1e-7){float t=(-hw-sd)/sdd;if(t<tb){tb=t;hk=2;}}
+      if(ad<-1e-7){float t=(a0-al)/ad;if(t<tb){tb=t;hk=3;}}else if(ad>1e-7){float t=(a1-al)/ad;if(t<tb){tb=t;hk=4;}}
+      if(rd.y<-1e-7){float t=(yb-ro.y)/rd.y;if(t<tb){tb=t;hk=5;}}else if(rd.y>1e-7){float t=(yt-ro.y)/rd.y;if(t<tb){tb=t;hk=6;}}
+      tw=max(tb,0.);wi=-3;tf=1e9;tc=1e9;
     }
     if(uMode==2&&uWallKind==0){float tt=marchWall(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=uFeedMode;gSlot=0.;}}
     float tr=min(tw,min(tf,tc));
@@ -632,7 +666,41 @@ void main(){
       else if(id==2){alb=vec3(0.78,0.77,0.74);}
       col+=thr*shade(p,on,alb,rd,sp);break;
     }
+    if(rg==2&&abs(rd.y)>1e-7){
+      // a ledge runs out from the hall's mouth over the pit: wood on top, dark underneath
+      float yy=rd.y<0.?0.:-0.25,t=(yy-ro.y)/rd.y;
+      if(t>0.&&t<tr&&(id==0||t<to)){vec3 q=ro+rd*t;float al=dot(q.xz,uE),sd=dot(q.xz,vec2(-uE.y,uE.x));
+        if(al>uA+HL-0.01&&al<uA+HL+LEDGE&&abs(sd)<uHW){
+          gFoot=(pd+t)*pixA*1.5;
+          if(rd.y<0.){vec3 n=vec3(0.,1.,0.);if(uMF>0.5){thr*=mirrorR(dot(-rd,n));rd=reflect(rd,n);ro=q+n*1e-4;continue;}col+=thr*shade(q,n,floorCol(q.xz),rd,0.);}
+          else col+=thr*shade(q,vec3(0.,-1.,0.),vec3(0.03),rd,0.);
+          break;
+        }}
+    }
     vec3 p=ro+rd*tr;
+    if(wi==-3){
+      vec2 e=uE,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
+      if(hk==6){col+=thr*(rg==2?skyCol(rd,pixA):vec3(0.));if(rg==2)break;}
+      if(hk==5&&rg==2)break;                                                   // the abyss
+      if(hk==4&&rg==1){rg=2;ro=p+rd*2e-3;continue;}                             // out of the hall, over the pit
+      if(hk==3&&rg==1&&abs(sd)<uHW*uDoor&&p.y<HH){rg=0;ro=p+rd*2e-3;continue;} // back through the door
+      if(hk==3&&rg==2&&abs(sd)<uHW&&p.y>0.&&p.y<HH){rg=1;ro=p+rd*2e-3;continue;}// back into the hall's mouth
+      if(hk==5){
+        vec3 n=vec3(0.,1.,0.);
+        if(uMF>0.5){thr*=mirrorR(dot(-rd,n));rd=reflect(rd,n);ro=p+n*1e-4;if(max(thr.r,max(thr.g,thr.b))<1e-3)break;continue;}
+        col+=thr*shade(p,n,floorCol(p.xz),rd,0.);break;
+      }
+      vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):vec3(0.,-1.,0.);
+      // mirror panels with dark seams: 2 m in the hall, 3.5 m in the pit, so you can read the height
+      float pnl=rg==1?2.:3.5;vec2 uvp=hk<=2?vec2(al,p.y):hk<=4?vec2(sd,p.y):vec2(al,sd);
+      vec2 g=abs(fract(uvp/pnl+0.5)-0.5)*pnl;
+      if(min(g.x,g.y)<uFrame*0.6){col+=thr*shade(p,n,vec3(0.06,0.05,0.045),rd,0.3);break;}
+      thr*=mirrorRi(dot(-rd,n),rg==2?0.12:1.);rd=reflect(rd,n);ro=p+n*1e-4;
+      if(rg==2&&p.y<0.)col+=thr*DAYL*0.012*exp(p.y/22.);                      // a little light hangs in the dark
+      if(b==uMaxB-1&&rg==2&&rd.y>0.1)col+=thr*skyCol(rd,pixA);                        // out of bounces on the way up: it is sky
+      if(max(thr.r,max(thr.g,thr.b))<1e-3)break;
+      continue;
+    }
     if(wi==-2&&tr==tw){
       vec3 d=normalize(p-vec3(0.,uSC,0.));
       float th=acos(clamp(d.y,-1.,1.));float ph=atan(d.z,d.x)+PI;
@@ -654,6 +722,13 @@ void main(){
       float ph=2.*PI*float(wi)/float(uN);
       vec3 n=-vec3(cos(ph),0.,sin(ph));vec3 t3=vec3(-sin(ph),0.,cos(ph));
       float u=dot(p,t3);float hw=uA*tan(PI/float(uN));
+      if(uMode==0&&wi==uDW){
+        // the door: two mirror panels that slide apart into the wall
+        float sd=dot(p.xz,vec2(-uE.y,uE.x));
+        if(abs(sd)<uHW*uDoor&&p.y<HH){rg=1;ro=p+rd*2e-3;continue;}
+        float sw=uFrame*0.6;
+        if(p.y<HH+sw&&(abs(abs(sd)-uHW*uDoor)<sw||abs(abs(sd)-uHW)<sw||(abs(p.y-HH)<sw&&abs(sd)<uHW))){col+=thr*shade(p,n,vec3(0.09,0.075,0.06),rd,0.4);break;}
+      }
       if(uMode==2){
         if(uWallKind==1){
           float ncol=max(1.,floor(2.*hw/1.3)),pw=2.*hw/ncol,phh=pw*9./16.,nrow=floor(min(uH-0.05,6.)/phh);
@@ -716,7 +791,15 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
-const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5};
+const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false};
+// the door in the octagon: the wall straight ahead of where you start. door.v slides 0 (shut) to 1 (open)
+const door={v:0},HALL={HH:2.8,HL:14,PW:10,LEDGE:2.6};
+const doorWall=()=>Math.round(3*P.sides/4)%P.sides;
+const doorE=()=>{const ph=2*Math.PI*doorWall()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
+const doorHW=()=>Math.min(1.2,(P.width/2)*Math.tan(Math.PI/P.sides)*0.85);
+// where a point is: 0 room, 1 hall, 2 pit (with its distance along the hall and sideways)
+function whereIs(x,z){const [ex,ez]=doorE(),al=x*ex+z*ez,sd=-x*ez+z*ex,A=(P.width/2);
+  return {al,sd,rg:P.room!=='oct'||al<=A?0:al<=A+HALL.HL?1:2};}
 const SL=[
   ['width','Room width across flats',2.5,20,0.1,v=>v.toFixed(1)+' m','oct'],
   ['height','Ceiling height',2.4,10,0.1,v=>v.toFixed(1)+' m','oct'],
@@ -926,6 +1009,14 @@ function collide(){
   for(const p of peers.values()){if(!p.st)continue;const dx=cam.x-p.dx,dz=cam.z-p.dz,d=Math.hypot(dx,dz);if(d<0.9){const k=d<1e-4?0:0.9/d;cam.x=d<1e-4?p.dx+0.9:p.dx+dx*k;cam.z=d<1e-4?p.dz:p.dz+dz*k;}}
   if(P.room==='ball'){const R=P.ballD/2,rf=Math.sqrt(R*R-R*R/4)-0.55,d=Math.hypot(cam.x,cam.z);if(d>rf){cam.x*=rf/d;cam.z*=rf/d;}
     if(P.center>0){const d2=Math.hypot(cam.x,cam.z);if(d2<0.75){const k=d2<1e-4?1:0.75/d2;cam.x=d2<1e-4?0.75:cam.x*k;cam.z*=d2<1e-4?0:k;}}return;}
+  if(P.room==='oct'){
+    // the hall: walk through an open door, stop at the lip of the pit
+    const A0=apo(),hw=doorHW(),pass=door.v>0.9,[ex,ez]=doorE();let al=cam.x*ex+cam.z*ez,sd=-cam.x*ez+cam.z*ex;
+    if(al>A0-0.55&&Math.abs(sd)<hw&&(pass||al>A0)){
+      const m=hw-0.42;sd=Math.max(-m,Math.min(m,sd));if(!pass)al=Math.max(al,A0+0.45);al=Math.min(al,A0+HALL.HL+HALL.LEDGE-0.45);
+      if(al>A0-0.55){cam.x=al*ex-sd*ez;cam.z=al*ez+sd*ex;return;}
+    }
+  }
   const A=apo()-0.55;
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=cam.x*dx+cam.z*dz;if(s>A){cam.x-=dx*(s-A);cam.z-=dz*(s-A);}}
   if(P.center>0){const d=Math.hypot(cam.x,cam.z);if(d<0.75){const k=d<1e-4?1:0.75/d;cam.x=d<1e-4?0.75:cam.x*k;cam.z*=d<1e-4?0:k;}}
@@ -1247,13 +1338,13 @@ function frame(now){
   mf-=jv[1];mr+=jv[0];
   if(me.state!=='up'){mf=0;mr=0;}
   if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.x+=(sy*mf+cy*mr)*sp;cam.z+=(-cy*mf+sy*mr)*sp;dirty=true;}
-  boxTick(dt);
+  boxTick(dt);doorTick(dt);
   collide();
-  netTick(now,dt);
+  netTick(now,dt);skyTick();
   audioTick();
   if(resize){resize=false;size();}
   if(dirty){n=0;dirty=false;}
-  const live=isLive()||netLive();
+  const live=isLive()||netLive()||skyLive();
   if(live){uploadFeed();draw(n===0?1:Math.max(1/(n+1),0.3));n++;$('spp').textContent=tv==='fb'?'live · feedback':'live feed';}
   else{
     if(tv==='file'&&fileKind==='img'&&feedDirty){uploadFeed();n=0;}
@@ -1281,6 +1372,9 @@ function draw(blend,xr){
     const tg=[cam.x,1.25,cam.z],R=P.ballD/2,A=apo();let dist=2.6,q=tg;
     const inside=v=>{if(v[1]<0.2)return false;
       if(P.room==='ball')return Math.hypot(v[0],v[1]-P.ballD/4,v[2])<R-0.3;
+      const w=whereIs(v[0],v[2]);
+      if(w.rg===1)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door.v>0.9);
+      if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>0.2&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2;
       if(v[1]>P.height-0.2)return false;
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
     for(let k=0;k<40;k++){q=[tg[0]-f[0]*dist,tg[1]-f[1]*dist,tg[2]-f[2]*dist];if(inside(q))break;dist*=0.92;}
@@ -1291,6 +1385,9 @@ function draw(blend,xr){
     eye=[pv[0]+rel[0],rel[1],pv[2]+rel[2]];f=tiltRot(f,me.fd,me.tilt);r=tiltRot(r,me.fd,me.tilt);u=tiltRot(u,me.fd,me.tilt);
   }
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
+  {const w=whereIs(eye[0],eye[2]),de=doorE();gl.uniform1i(U.uRg0,w.rg);gl.uniform1f(U.uDoor,P.room==='oct'?door.v:0);gl.uniform1f(U.uHW,doorHW());
+   gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());gl.uniform1f(U.uSkyOn,skyOn?1:0);gl.uniform1f(U.uSkyT,performance.now()/1000);
+   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(U.uSky,4);gl.activeTexture(gl.TEXTURE0);}
   gl.uniform1i(U.uWallKind,P.walls==='panel'?1:0);
   gl.uniform3fv(U.uF,f);gl.uniform3fv(U.uR,r);gl.uniform3fv(U.uU,u);
   gl.uniform1f(U.uTan,xr?xr.tan:Math.tan(37*Math.PI/180));
@@ -1391,7 +1488,7 @@ syncCart();
 // ---------------- online: a relay passes positions, chat and call setup; pictures and voices go browser to browser ----------------
 const RELAY=(()=>{const q=new URLSearchParams(location.search).get('relay');return q&&/^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)?q:'wss://funhaus-relay.samuelling.workers.dev';})();
 const onSite=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc'];
+const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc','door'];
 const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
 let ws=null,myId=null,roomCode=null,online=false,leaving=false,retries=0,retryT=0;
 let lastSent=null,lastSendT=0,cfgStr='',cfgT=0,cartStr='',talkStream=null,talkWanted=false,outC=null,outCtx=null,outTrack=null,lastOut=0,lastAtlas=0;
@@ -1663,6 +1760,7 @@ function punch(side){
   const t=nowS(),k=side==='r'?'pr':'pl';
   if(t-me[k]<PUNCH+0.05)return;
   me[k]=t;me[side==='r'?'checkR':'checkL']=true;dirty=true;
+  if(Math.abs(me.pl-me.pr)<0.4)me.doorAt=t+REACH_AT;    // both fists at once
   if(online)send({t:'punch',s:side});
   whoosh();
 }
@@ -1697,6 +1795,7 @@ function boxTick(dt){
   const t=nowS();
   if(me.checkL&&t-me.pl>=REACH_AT){me.checkL=false;if(online)checkLanded('l');}
   if(me.checkR&&t-me.pr>=REACH_AT){me.checkR=false;if(online)checkLanded('r');}
+  if(me.doorAt&&t>=me.doorAt){me.doorAt=0;tryDoor();}
   if(Math.abs(me.vx)+Math.abs(me.vz)>1e-3){cam.x+=me.vx*dt;cam.z+=me.vz*dt;const f=Math.exp(-6*dt);me.vx*=f;me.vz*=f;dirty=true;}
   if(me.state==='up'){
     me.bal=Math.max(0,me.bal-0.22*dt);
@@ -1746,6 +1845,80 @@ addEventListener('keydown',e=>{
 });
 for(const [id,side] of [['punchl','l'],['punchr','r']])$(id).addEventListener('pointerdown',e=>{e.preventDefault();punch(side);});
 $('standbtn').addEventListener('click',standUp);
+// ---------------- the door, and the sky over the pit ----------------
+// Punch the door with both fists at once (the two punches within 0.4 s, glove range of the door) to open it, or to
+// shut it again; it works from either side. Whoever opens it opens it for the whole room.
+function tryDoor(){
+  if(P.room!=='oct'||me.state!=='up'||P.av==='pillar')return;
+  const w=whereIs(cam.x,cam.z),[ex,ez]=doorE(),face=Math.sin(cam.yaw)*ex-Math.cos(cam.yaw)*ez,A=apo();
+  if(Math.abs(w.sd)>doorHW()+0.3)return;
+  const fromRoom=w.al<=A&&A-w.al<1.45&&face>0.55,fromHall=w.al>A&&w.al-A<1.45&&face<-0.55;
+  if(!fromRoom&&!fromHall)return;
+  P.door=!P.door;doorSound(P.door);dirty=true;
+}
+function doorSound(open){
+  if(!actx||!soundOn)return;const [ex,ez]=doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
+  // a heavy panel rumbling along its track, then the thud of the stop
+  let lp=0;for(let i=0;i<len;i++){const s=i/sr;lp+=(Math.random()*2-1-lp)*0.02;const env=Math.min(1,s*6)*(s<1.5?1:Math.exp(-(s-1.5)*30));
+    d[i]=lp*env*2.2*(1+0.3*Math.sin(2*Math.PI*7*s))+(s>1.5?Math.sin(2*Math.PI*48*s)*Math.exp(-(s-1.5)*14)*0.6:0);}
+  const n=actx.createBufferSource();n.buffer=b;const pan=actx.createPanner();Object.assign(pan,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.5});
+  setP3(pan,ex*A,1.4,ez*A);const g=actx.createGain();g.gain.value=0.9;n.connect(g);g.connect(pan);pan.connect(master);
+  const sd=actx.createGain();sd.gain.value=0.4;g.connect(sd);sd.connect(conv[0]);sd.connect(conv[1]);n.start(t);
+}
+function doorTick(dt){
+  const tgt=P.room==='oct'&&P.door?1:0;
+  if(door.v!==tgt){const s=dt/1.5;door.v=tgt>door.v?Math.min(tgt,door.v+s):Math.max(tgt,door.v-s);dirty=true;}
+  if(door.v>0&&!mc&&!mcFail)loadClouds();
+  // a nudge for anyone standing at the shut door
+  const w=whereIs(cam.x,cam.z),A=apo(),near=P.room==='oct'&&!P.door&&Math.abs(w.sd)<doorHW()+0.3&&Math.abs(w.al-A)<1.6&&me.state==='up'&&P.av!=='pillar';
+  if(near!==doorHint){doorHint=near;$('hint').textContent=near?'This mirror is a door: punch it with both fists at once (Q and E together)':hintText;}
+}
+let doorHint=false;const hintText=$('hint').textContent;
+
+// Mega-Clouds, Matt's cloud simulator, draws the sky: its overhead painted skies, loaded straight from its site.
+// A random cloud type plays for 30 to 50 s, then the next one morphs in over 8 s.
+const MEGA_CLOUDS=(()=>{const q=new URLSearchParams(location.search).get('clouds');return q&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(q)?q:'https://crumplabsandbox.github.io/Mega-Clouds/js/';})();
+const SKY_SCENES=['sky-fair','sky-cirrus','sky-mackerel','sky-overcast','sky-cotton','sky-rush'];
+const skyTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,skyTex);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([120,170,240,255]));
+for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.MIRRORED_REPEAT],[gl.TEXTURE_WRAP_T,gl.MIRRORED_REPEAT]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+gl.activeTexture(gl.TEXTURE0);
+let mc=null,mcFail=false,skyOn=false,skyLast=0;
+async function loadClouds(){
+  if(mc||mcFail)return;mc={loading:true};
+  try{
+    const reg=await import(MEGA_CLOUDS+'registry.js');const {scenes}=await reg.loadAll(['sky']);
+    const list=scenes.filter(s=>SKY_SCENES.includes(s.id));if(!list.length)throw new Error('no sky scenes');
+    const c=document.createElement('canvas');c.width=c.height=384;
+    const g2=c.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});if(!g2)throw new Error('no webgl2');
+    const comp=document.createElement('canvas');comp.width=comp.height=384;
+    mc={reg,list,c,g2,comp,cx:comp.getContext('2d'),a:null,b:null,fade:0,next:0,t0:performance.now()/1000};
+    mc.a=skyScene(null);mc.next=mc.t0+30+Math.random()*20;
+  }catch(e){console.warn('Mega-Clouds did not load; painting a plain sky instead',e);mc=null;mcFail=true;}
+}
+function skyScene(not){
+  const o=mc.list.filter(s=>s!==not),opts=o.length?o:mc.list,s=opts[Math.random()*opts.length|0];
+  const p=mc.reg.defaultsFor(s.engine,s);p.speed=Math.min(1,(p.speed||0.5)+0.18);   // a little faster: it is far away
+  return {s,p,inst:s.engine.create(mc.g2,s.opts||{}),off:Math.random()*500};
+}
+function drawSky(sc,now){
+  const sp=sc.p.speed<0.02?0:2**((sc.p.speed-0.5)*8);
+  sc.inst.render({ctx:mc.g2,w:384,h:384,t:sc.off+now*sp,dt:1/15*sp,clock:now,p:sc.p,opts:sc.s.opts||{},
+    pointer:{x:0.5,y:0.5,down:false,moved:false,dragX:0,dragY:0,clicks:[]}});
+}
+function skyTick(){
+  if(!mc||mc.loading||door.v<=0)return;
+  const now=performance.now()/1000;if(now-skyLast<1/15)return;skyLast=now;
+  if(!mc.b&&now>mc.next){mc.b=skyScene(mc.a.s);mc.fade=now;}
+  try{
+    drawSky(mc.a,now);mc.cx.globalAlpha=1;mc.cx.drawImage(mc.c,0,0);
+    if(mc.b){const k=Math.min(1,(now-mc.fade)/8),e=k*k*(3-2*k);drawSky(mc.b,now);mc.cx.globalAlpha=e;mc.cx.drawImage(mc.c,0,0);
+      if(k>=1){try{mc.a.inst.dispose&&mc.a.inst.dispose();}catch(x){}mc.a=mc.b;mc.b=null;mc.next=now+30+Math.random()*20;}}
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mc.comp);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+    skyOn=true;
+  }catch(e){console.warn('Mega-Clouds frame failed',e);mcFail=true;mc=null;skyOn=false;}
+}
+const skyLive=()=>P.room==='oct'&&door.v>0;
 // ---------------- WebXR ----------------
 let xrSession=null,xrRef=null,xrYaw=0,xrOff=null,xrFloor=0,xrTurnLatch=false,xrLast=0;
 function inv4(m){const a=m,o=new Float32Array(16);
@@ -1796,8 +1969,8 @@ function onXRFrame(t,frame){
   }
   const hw=rotY(xrYaw,hp.x,hp.z);cam.x=hw[0]+xrOff[0];cam.z=hw[1]+xrOff[1];cam.yaw=yawRef+xrYaw;cam.pitch=0;
   const bx=cam.x,bz=cam.z;collide();xrOff[0]+=cam.x-bx;xrOff[1]+=cam.z-bz;
-  boxTick(dt);
-  netTick(t,dt);
+  boxTick(dt);doorTick(dt);
+  netTick(t,dt);skyTick();
   audioTick();
   if(tv==='cam'||(tv==='file'&&fileKind==='vid'))uploadFeed();
   const layer=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);
@@ -1813,7 +1986,7 @@ function onXRFrame(t,frame){
 }
 $('vrbtn').addEventListener('click',toggleVR);
 window.__route=()=>audioRoute();window.__sndOn=()=>soundOn;window.__audio=()=>({actx,master,earlyList,slots,conv,cg,getCur:()=>cur});window.__unmic=()=>{if(micSrc){micSrc.disconnect();micSrc=null;}};
-window.__net={peers,myCart,online:()=>online};
+window.__net={peers,myCart,online:()=>online,sky:()=>({skyOn,mc:!!mc,fail:mcFail,img:mc&&mc.comp?mc.comp.toDataURL('image/jpeg',0.8):null,a:mc&&mc.a?mc.a.s.id:null})};
 window.__mirror={P,cam,setDirty:()=>{dirty=true;},draw:()=>{if(resize){resize=false;size();}n=0;draw(1);n++;},setTV};
 size();
 requestAnimationFrame(frame);
