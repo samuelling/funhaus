@@ -1801,10 +1801,10 @@ function checkLanded(side){
   best.dtilt=(best.dtilt||0)+0.12;best.fd=[dx,dz];   // a little give right away; their own state follows
 }
 // a landed punch on fighter F (standing at pos): shove, wobble, and over it goes once the wobble is full
-function takeHit(F,pos,dx,dz){
+function takeHit(F,pos,dx,dz,k=0.36){
   if(F.state!=='up')return false;
   const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
-  F.vx+=dx*1.7;F.vz+=dz*1.7;F.bal+=0.36;F.fd=[dx,dz];F.wob=0.10+F.bal*0.16;F.wobT=nowS();
+  F.vx+=dx*1.7;F.vz+=dz*1.7;F.bal+=k;F.fd=[dx,dz];F.wob=0.10+F.bal*0.16;F.wobT=nowS();
   if(F.bal>=1){F.state='falling';F.tv=1.2;F.tilt=Math.max(F.tilt,0.1);dirty=true;return true;}
   dirty=true;return false;
 }
@@ -1814,7 +1814,7 @@ function onHit(from,dx,dz){
   if(P.av==='pillar')return;
   const before=me.state;
   if(me.state==='up')clank(cam.x,cam.z,false);
-  if(takeHit(me,cam,dx,dz)&&before==='up'){
+  if(takeHit(me,cam,dx,dz,from==='bot'?0.27:0.36)&&before==='up'){
     const who=from==='bot'?'Rerun':(p.name||'Someone');
     chatLine('',`${who} knocked you over. Press Space or Stand up to get back up.`,true);
     if(from==='bot')botEvent('[You just knocked them over. Gloat a little.]');
@@ -2179,7 +2179,7 @@ function botToggle(){
   if(bot.on){
     if(!soundOn)setSound(true);
     const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),c=clampXZ(cam.x+3*sy,cam.z-3*cy,0.6);
-    Object.assign(bot,mkFighter(),{on:true,x:c[0],z:c[1],yaw:cam.yaw+Math.PI,mood:'fight',turns:[],next:nowS()+2,lastEvent:0});
+    Object.assign(bot,mkFighter(),{on:true,x:c[0],z:c[1],yaw:cam.yaw+Math.PI,mood:'fight',turns:[],next:nowS()+6,lastEvent:0});   // a few seconds to say hello first
     if(!bot.tag){bot.tag=document.createElement('div');bot.tag.className='tag';bot.sayEl=document.createElement('span');const n=document.createElement('b');n.textContent='Rerun';bot.tag.append(bot.sayEl,n);$('tags').append(bot.tag);}
     bot.sayEl.textContent='';
     if(elHost)elStart();else botEvent('[You just rolled into the room. Introduce yourself in one line and challenge them.]',true);
@@ -2211,7 +2211,7 @@ function botTick(dt){
     if(fight&&d<1.35&&Math.abs(dy)<0.35&&t>bot.next){
       const two=Math.random()<0.15,s=Math.random()<0.5?'l':'r';
       for(const k of two?['l','r']:[s]){bot[k==='r'?'pr':'pl']=t;bot[k==='r'?'checkR':'checkL']=true;}
-      bot.next=t+0.45+Math.random()*0.9;dirty=true;whoosh();
+      bot.next=t+0.9+Math.random()*1.3;dirty=true;whoosh();
     }
   }
   // keep out of you and inside the room
