@@ -204,8 +204,13 @@ uniform int uWallKind;
 uniform float uDoor,uHW,uSkyOn,uSkyT;uniform vec2 uE;uniform int uDW,uRg0;uniform sampler2D uSky;
 // the second door, opposite the first: a hallway (region 3) to the Feeding Room (region 4), walled with stacks of sets
 uniform float uDoor2;uniform vec2 uE2;uniform int uDW2;uniform sampler2D uCells,uThumbs;
+// two more doors, on the walls between: a hall (5) to the Forest (6), a meditation room walled with screens showing one
+// projected forest; and a hall (7) to the Bobo room (8), full of inflatable punching dolls (their tilts in uBobo)
+uniform float uDoor3,uDoor4;uniform vec2 uE3,uE4;uniform int uDW3,uDW4;uniform sampler2D uBobo;
 const float HH=2.8,HL=14.,PW=10.,TOP=90.,DEPTH=150.,LEDGE=2.6;
 const float HL2=10.,FD=22.,FW=9.,FH=9.;   // second hall length; the Feeding Room's depth, half width, ceiling
+const float HL3=8.,FD3=14.,FW3=7.,FH3=5.,HL4=8.,FD4=16.,FW4=8.,FH4=5.;   // the Forest's and the Bobo room's halls and rooms
+const float BX0=2.4,BZ0=-7.2,BS=1.05;const int BNX=13,BNZ=14;             // the dolls' grid (room frame)
 const vec3 DAYL=vec3(0.55,0.68,0.9)*1.3;
 out vec4 frag;
 const float PI=3.14159265;
@@ -621,24 +626,27 @@ float vis(vec3 p,vec3 L,float d){
 vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
   vec3 Lv=LPOS-p;float d2=dot(Lv,Lv);float d=sqrt(d2);vec3 L=Lv/d;
   float ndl=max(dot(n,L),0.),cl=uMode==1?1.:max(L.y,0.);
-  float al=dot(p.xz,uE),day=0.;
-  if(uMode==0&&al>uA+1e-3){
-    // outside the room the lamp only shows through the door; daylight comes down the hall from the pit
-    float a1=dot(LPOS.xz,uE),f=(al-uA)/(al-a1);vec3 q=mix(p,LPOS,f);
-    if(abs(dot(q.xz,vec2(-uE.y,uE.x)))>uHW*uDoor||q.y>HH)cl=0.;
-    day=exp(-max(uA+HL-al,0.)/4.);
-  }
-  float al2=dot(p.xz,uE2),glow=0.;
-  if(uMode==0&&al2>uA+1e-3){
-    // down the second hall the lamp only shows through its door; in the Feeding Room the sets are the light
-    float a1=dot(LPOS.xz,uE2),f=(al2-uA)/(al2-a1);vec3 q=mix(p,LPOS,f);
-    if(abs(dot(q.xz,vec2(-uE2.y,uE2.x)))>uHW*uDoor2||q.y>HH||al2>uA+HL2)cl=0.;
-    glow=exp(-max(uA+HL2-al2,0.)/2.2)*(0.93+0.07*sin(uSkyT*9.+p.x*0.7)*sin(uSkyT*5.3+p.z));
-    if(al2>uA+HL2)day=max(day,0.22*smoothstep(0.,7.,p.y+4.));                 // daylight from the dome's oculus
+  // beyond the octagon a point is down whichever door's direction it is furthest along. The lamp only reaches it
+  // through that door and only as far as the hall; then each place has its own light: daylight from the pit, the
+  // Feeding Room's screens and its oculus, the Forest's projection, the Bobo room's ceiling panels
+  float aA=dot(p.xz,uE),aB=dot(p.xz,uE2),aC=dot(p.xz,uE3),aD=dot(p.xz,uE4),m=max(max(aA,aB),max(aC,aD));
+  float day=0.,glow=0.,leaf=0.,gym=0.;
+  if(uMode==0&&m>uA+1e-3){
+    int w=m==aA?1:m==aB?2:m==aC?3:4;
+    vec2 E=w==1?uE:w==2?uE2:w==3?uE3:uE4;float dr=w==1?uDoor:w==2?uDoor2:w==3?uDoor3:uDoor4,hl=w==1?1e9:w==2?HL2:w==3?HL3:HL4;
+    float a1=dot(LPOS.xz,E),f=(m-uA)/(m-a1);vec3 q=mix(p,LPOS,f);
+    if(abs(dot(q.xz,vec2(-E.y,E.x)))>uHW*dr||q.y>HH||m>uA+hl)cl=0.;
+    if(w==1)day=exp(-max(uA+HL-m,0.)/4.);
+    else{float ent=exp(-max(uA+hl-m,0.)/2.2);
+      if(w==2){glow=ent*(0.93+0.07*sin(uSkyT*9.+p.x*0.7)*sin(uSkyT*5.3+p.z));if(m>uA+HL2)day=0.22*smoothstep(0.,7.,p.y+4.);}
+      else if(w==3)leaf=ent*(0.95+0.05*sin(uSkyT*0.7));
+      else gym=ent;}
   }
   float v=(ndl>0.&&cl>0.)?vis(p+n*2e-3,L,d-0.05):0.;
   vec3 E=LCOL*cl*v/d2;
-  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.))+vec3(0.33,0.35,0.42)*glow*(0.65+0.35*max(n.y,0.)));
+  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.))+vec3(0.33,0.35,0.42)*glow*(0.65+0.35*max(n.y,0.))
+    +vec3(0.30,0.42,0.30)*leaf*(0.6+0.4*max(n.y,0.))+vec3(1.25,1.2,1.1)*gym*(0.45+0.55*max(n.y,0.)));
+  if(gym>0.&&spec>0.)c+=vec3(1.)*gym*spec*pow(max(dot(n,normalize(vec3(0.,1.,0.)-rd)),0.),40.)*0.6;
   if(spec>0.){vec3 hh=normalize(L-rd);c+=E*spec*pow(max(dot(n,hh),0.),90.)*ndl*6.;}
   return c;
 }
@@ -686,6 +694,83 @@ vec3 parquet(vec2 p){
   c*=0.93+0.07*sin(lc.x*0.9+h2b*6.);
   float e=min(min(lc.y,1.-lc.y),min(lc.x,N-lc.x));c*=mix(0.42,1.,smoothstep(0.,0.06,e));   // the joints
   return c;
+}
+// the Forest: one panorama projected round the room from its centre (h: around, 0..1; v: elevation, rise over run)
+vec3 forestPan(float h,float v){
+  float t=uSkyT;
+  vec3 fog=vec3(0.40,0.50,0.40);
+  vec3 c=mix(vec3(0.80,0.88,0.72),vec3(0.42,0.60,0.74),smoothstep(0.05,0.9,v));
+  for(int k=0;k<6;k++){
+    float fk=float(k),d=mix(48.,3.8,fk/5.),N=floor(mix(150.,14.,fk/5.)),gnd=-1.6/d,fo=exp(-d/30.);
+    float x=h*N+0.012*sin(t*0.35+fk*1.7)*max(v-gnd,0.)*N/16.,i=floor(x),f=fract(x),hh=hash(vec2(mod(i,N),fk*7.));
+    if(v<gnd){float g=vn(vec2(h*N*9.,v*d*3.));c=mix(fog,mix(vec3(0.06,0.13,0.035),vec3(0.20,0.30,0.08),g)*(0.8+0.25*hh),fo);}
+    float wd=mix(0.06,0.17,hh);
+    if(abs(f-0.5-0.35*(hh-0.5))<wd&&v>gnd&&hh>0.2){vec3 bark=mix(vec3(0.07,0.055,0.04),vec3(0.24,0.20,0.15),hh)*(0.8+0.25*vn(vec2(f*12.,v*d*6.)));
+      c=mix(fog,bark*(0.75+0.5*smoothstep(-0.3,0.6,v)),fo);}
+  }
+  float can=smoothstep(0.18,0.6,v+0.3*vn(vec2(h*70.+t*0.03,v*18.)));
+  float lv=vn(vec2(h*420.+t*0.15,v*160.));c=mix(c,mix(vec3(0.03,0.08,0.02),vec3(0.20,0.36,0.10),lv),can*0.93);
+  c+=vec3(1.,0.93,0.65)*0.45*pow(max(0.,sin(h*6.2832*9.+v*2.2+0.15*sin(t*0.2))),36.)*smoothstep(-0.25,0.45,v)*(1.-can*0.5);
+  return c;
+}
+float sdRoundCone(vec3 p,float r1,float r2,float h){
+  vec2 q=vec2(length(p.xz),p.y);float b=(r1-r2)/h,a=sqrt(1.-b*b),k=dot(q,vec2(-b,a));
+  if(k<0.)return length(q)-r1;if(k>a*h)return length(q-vec2(0.,h))-r2;return dot(q,vec2(a,b))-r1;}
+// the Bobo dolls: a grid in the room's frame; each leans by its tilt vector, rolling on its weighted round bottom
+vec3 gBq;int gBs;float gBy;
+vec2 mapBobo(vec3 p,vec2 lp,bool detail){
+  float best=1e9;
+  int ci=int(floor((lp.x-BX0)/BS)),cj=int(floor((lp.y-BZ0)/BS));
+  for(int di=-1;di<=1;di++)for(int dj=-1;dj<=1;dj++){
+    int i=ci+di,j=cj+dj;if(i<0||j<0||i>=BNX||j>=BNZ)continue;
+    vec4 D=texelFetch(uBobo,ivec2(i,j),0);
+    vec2 b=vec2(BX0+(float(i)+0.5)*BS,BZ0+(float(j)+0.5)*BS)+D.zw;
+    float th=length(D.xy);vec2 dir=th>1e-4?D.xy/th:vec2(1.,0.);
+    vec3 q=vec3(lp.x-b.x-dir.x*0.3*th,p.y-0.3,lp.y-b.y-dir.y*0.3*th);
+    if(th>1e-4)q=transpose(rotAxis(vec3(dir.y,0.,-dir.x),th))*q;
+    float d=sdRoundCone(q,0.30,0.19,0.95);
+    float yaw=hash(vec2(float(i),float(j)))*6.2832;vec3 r=vec3(cos(yaw)*q.x-sin(yaw)*q.z,q.y,sin(yaw)*q.x+cos(yaw)*q.z);
+    d=min(d,length(r-vec3(0.,0.97,0.205))-0.05);                                     // the red nose
+    if(d<best){best=d;if(detail){gBq=r;gBs=int(hash(vec2(float(j),float(i)+3.))*4.);}}
+  }
+  return vec2(best,0.);
+}
+float marchBobo(vec3 ro,vec3 rd,float tmax){
+  vec2 e=uE4,sv=vec2(-e.y,e.x);float a0=uA+HL4,t=0.;
+  for(int i=0;i<140;i++){
+    vec3 p=ro+rd*t;vec2 lp=vec2(dot(p.xz,e)-a0,dot(p.xz,sv));
+    float ob=max(max(BX0-0.9-lp.x,lp.x-(BX0+float(BNX)*BS+0.9)),max(abs(lp.y-(BZ0+float(BNZ)*BS*0.5))-float(BNZ)*BS*0.5-0.9,p.y-2.2));
+    float d=ob>0.?ob+0.05:mapBobo(p,lp,false).x;
+    if(d<4e-4&&ob<=0.){
+      const float h=5e-4;vec3 nn=vec3(0.);
+      for(int j=0;j<5;j++){vec3 kk=j==0?vec3(1,-1,-1):j==1?vec3(-1,-1,1):j==2?vec3(-1,1,-1):j==3?vec3(1,1,1):vec3(0.);
+        vec3 pp=p+kk*h;vec2 r=mapBobo(pp,vec2(dot(pp.xz,e)-a0,dot(pp.xz,sv)),j==4);if(j<4)nn+=kk*r.x;}
+      gWN=normalize(nn);return t;
+    }
+    t+=max(d,0.004);if(t>tmax)return -1.;
+  }
+  return -1.;
+}
+// a Bobo doll's paint, from its own frame (gBq: across, up from the bottom sphere's centre, forward)
+vec3 boboCol(vec3 q,int s){
+  float y=q.y,ph=atan(q.x,q.z);
+  if(length(q-vec3(0.,0.97,0.205))<0.052)return vec3(0.85,0.04,0.03);                   // nose
+  if(y<-0.05)return vec3(0.55,0.05,0.04);                                                // weighted base
+  if(y<0.02)return vec3(0.95);
+  if(y>0.72){
+    vec2 f=vec2(q.x,y-0.95);bool front=q.z>0.;
+    if(front&&length(f*vec2(1.,0.85))<0.15){
+      if(length(f-vec2(-0.06,0.05))<0.022||length(f-vec2(0.06,0.05))<0.022)return vec3(0.02);   // eyes
+      float r=length(f-vec2(0.,0.02));if(r>0.08&&r<0.1&&f.y<-0.02)return vec3(0.8,0.03,0.05);   // smile
+      return vec3(0.96,0.93,0.88);
+    }
+    if(y>1.05&&!front)return vec3(0.95,0.45,0.05);                                        // hair
+    return s==1?vec3(0.95,0.82,0.1):vec3(0.95,0.93,0.9);
+  }
+  if(s==0)return length(vec2(fract(ph*1.6)-0.5,fract(y*5.)-0.5))<0.22?vec3(0.95):vec3(0.08,0.25,0.75);   // blue, white dots
+  if(s==1)return fract(ph*1.27+0.5)<0.5?vec3(0.9,0.08,0.06):vec3(0.98,0.85,0.1);                      // red and yellow stripes
+  if(s==2)return fract(y*4.)<0.5?vec3(0.1,0.55,0.2):vec3(0.98,0.98,0.95);                           // green hoops
+  return length(vec2(fract(ph*1.3)-0.5,fract(y*4.)-0.5))<0.2?vec3(0.98,0.85,0.1):vec3(0.85,0.08,0.1);  // red, yellow dots
 }
 vec3 feedCol(vec2 uv,float sa){
   if(gFM==-3){
@@ -749,10 +834,11 @@ void main(){
     int hk=0;
     if(rg>0){
       // hall (1) and pit (2) are boxes of planes; hk says which face: 1/2 sides, 3 near end, 4 far end, 5 below, 6 above
-      vec2 e=rg>=3?uE2:uE,sv=vec2(-e.y,e.x);float al=dot(ro.xz,e),sd=dot(ro.xz,sv),ad=dot(rd.xz,e),sdd=dot(rd.xz,sv);
-      bool hl=rg==1||rg==3;
-      float hw=hl?uHW:rg==2?PW:FW,a0=rg==1||rg==3?uA:rg==2?uA+HL:uA+HL2,a1=rg==1?uA+HL:rg==2?uA+HL+2.*PW:rg==3?uA+HL2:uA+HL2+FD,
-            yb=rg==2?-DEPTH:0.,yt=hl?HH:rg==2?TOP:FH,tb=1e9;
+      vec2 e=rg<=2?uE:rg<=4?uE2:rg<=6?uE3:uE4,sv=vec2(-e.y,e.x);float al=dot(ro.xz,e),sd=dot(ro.xz,sv),ad=dot(rd.xz,e),sdd=dot(rd.xz,sv);
+      bool hl=rg==1||rg==3||rg==5||rg==7;float HLr=rg<=2?HL:rg<=4?HL2:rg<=6?HL3:HL4;
+      float hw=hl?uHW:rg==2?PW:rg==4?FW:rg==6?FW3:FW4,a0=hl?uA:uA+HLr,
+            a1=hl?uA+HLr:rg==2?uA+HL+2.*PW:rg==4?uA+HL2+FD:rg==6?uA+HL3+FD3:uA+HL4+FD4,
+            yb=rg==2?-DEPTH:0.,yt=hl?HH:rg==2?TOP:rg==4?FH:rg==6?FH3:FH4,tb=1e9;
       if(sdd>1e-7){float t=(hw-sd)/sdd;if(t<tb){tb=t;hk=1;}}else if(sdd<-1e-7){float t=(-hw-sd)/sdd;if(t<tb){tb=t;hk=2;}}
       if(ad<-1e-7){float t=(a0-al)/ad;if(t<tb){tb=t;hk=3;}}else if(ad>1e-7){float t=(a1-al)/ad;if(t<tb){tb=t;hk=4;}}
       if(rd.y<-1e-7){float t=(yb-ro.y)/rd.y;if(t<tb){tb=t;hk=5;}}else if(rd.y>1e-7){float t=(yt-ro.y)/rd.y;if(t<tb){tb=t;hk=6;}}
@@ -760,9 +846,17 @@ void main(){
     }
     if(uMode==2&&uWallKind==0){float tt=marchWall(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=uFeedMode;gSlot=0.;}}
     // what a set in the Feeding Room shows: 0 your picture, 1 a live feed's still, 2 colour bars, 3 static
+    bool boboHit=false;
+    if(rg==8){float tt=marchBobo(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;boboHit=true;}}
     if(rg==4){float tt=marchFeed(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=gCFM>2.5?-3:gCFM>1.5?0:gCFM>0.5?-2:uFeedMode;gSlot=gCFM>0.5&&gCFM<1.5?gCSlot:0.;}}
     float tr=min(tw,min(tf,tc));
     gFoot=(pd+min(tr,id>0?to:1e9))*pixA*1.5;
+    if(boboHit&&to<tr){
+      vec3 p=ro+rd*to;vec3 alb=boboCol(gBq,gBs);float ci=max(dot(-rd,on),0.),F=0.04+0.96*pow(1.-ci,5.);
+      col+=thr*(1.-F)*shade(p,on,alb,rd,0.6);
+      if(b<4){thr*=F;ro=p+on*2e-3;rd=reflect(rd,on);if(max(thr.r,max(thr.g,thr.b))<1e-3)break;continue;}
+      break;
+    }
     if(id>0&&to<tr){
       vec3 p=ro+rd*to;
       if(id==7){thr*=mirrorR(dot(-rd,on));ro=p+on*1e-4;rd=reflect(rd,on);if(max(thr.r,max(thr.g,thr.b))<1e-3)break;continue;}
@@ -881,10 +975,52 @@ void main(){
     }
     vec3 p=ro+rd*tr;
     if(wi==-3){
-      vec2 e=rg>=3?uE2:uE,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
-      if(rg==3){
-        if(hk==4&&abs(sd)<uHW&&p.y<HH){rg=4;ro=p+rd*2e-3;continue;}                 // into the Feeding Room
-        if(hk==3&&abs(sd)<uHW*uDoor2&&p.y<HH){rg=0;ro=p+rd*2e-3;continue;}           // back through the second door
+      vec2 e=rg<=2?uE:rg<=4?uE2:rg<=6?uE3:uE4,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
+      if(rg==3||rg==5||rg==7){
+        float dr=rg==3?uDoor2:rg==5?uDoor3:uDoor4;
+        if(hk==4&&abs(sd)<uHW&&p.y<HH){rg++;ro=p+rd*2e-3;continue;}                   // into the room at the end
+        if(hk==3&&abs(sd)<uHW*dr&&p.y<HH){rg=0;ro=p+rd*2e-3;continue;}                 // back through its door
+      }else if(rg==6){
+        if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=5;ro=p+rd*2e-3;continue;}
+        bool hitC=false;
+        // six meditation cushions round the rug
+        for(int i=0;i<6;i++){float an=float(i)*1.0472+0.5236;vec3 cc=vec3(e.x*(uA+HL3+FD3*0.5),0.1,e.y*(uA+HL3+FD3*0.5))+1.9*(cos(an)*vec3(e.x,0.,e.y)+sin(an)*vec3(sv.x,0.,sv.y));
+          vec3 rr=vec3(0.25,0.11,0.25),oc=(ro-cc)/rr,dv=rd/rr;float A=dot(dv,dv),B=dot(oc,dv),C=dot(oc,oc)-1.,D=B*B-A*C;
+          if(D>0.){float tc=(-B-sqrt(D))/A;if(tc>1e-4&&tc<tr){vec3 q=ro+rd*tc,nq=normalize((q-cc)/(rr*rr));
+            float pl=0.85+0.15*sin(atan(q.z-cc.z,q.x-cc.x)*24.);col+=thr*shade(q,nq,vec3(0.10,0.09,0.20)*pl,rd,0.1);hitC=true;break;}}}
+        if(hitC)break;
+        vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
+        vec2 lc=vec2(al-(uA+HL3+FD3*0.5),sd);
+        if(hk==5){
+          // a dark plank floor with a round moss rug in the middle
+          float r=length(lc);
+          vec3 alb=r<3.?mix(vec3(0.10,0.19,0.06),vec3(0.22,0.33,0.10),vn(lc*14.))*(0.85+0.15*vn(lc*60.)):floorCol(vec2(al,sd))*0.55;
+          col+=thr*shade(p,n,alb,rd,0.);break;
+        }
+        if(hk==6){                                                                         // the canopy overhead, swaying
+          vec2 w=vec2(al,sd)*1.3+vec2(sin(uSkyT*0.3),cos(uSkyT*0.23))*0.15;float lv=vn(w*2.)*0.6+vn(w*9.)*0.4;
+          vec3 cc=mix(vec3(0.02,0.06,0.015),vec3(0.16,0.30,0.08),lv);cc+=vec3(0.9,0.95,0.7)*smoothstep(0.8,0.86,vn(w*7.+3.))*0.35;
+          col+=thr*cc*0.9;break;
+        }
+        // walls: the forest, projected from the middle of the room onto video walls of flat panels
+        float hor=length(lc);vec2 dd=vec2(lc.x,lc.y);
+        float h=atan(dd.y,dd.x)/6.2832+0.5,v=(p.y-1.6)/max(hor,0.5);
+        vec3 fc=pow(forestPan(h,v),vec3(2.2))*1.6;
+        {
+          float u=hk<=2?al:sd,pw=1.2,ph2=0.675;vec2 g=vec2(fract(u/pw),fract(p.y/ph2));
+          float bz=0.012;if(p.y>ph2*7.||g.x*pw<bz||g.x*pw>pw-bz||g.y*ph2<bz||g.y*ph2>ph2-bz){col+=thr*shade(p,n,vec3(0.012),rd,0.2);break;}
+        }
+        col+=thr*fc;break;
+      }else if(rg==8){
+        if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=7;ro=p+rd*2e-3;continue;}
+        vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
+        vec3 alb;
+        if(hk==5){vec2 g=floor(vec2(al,sd)/0.6);alb=mod(g.x+g.y,2.)<0.5?vec3(0.10,0.25,0.65):vec3(0.75,0.12,0.10);   // foam mat tiles
+          vec2 f=abs(fract(vec2(al,sd)/0.6)-0.5);if(max(f.x,f.y)>0.485)alb*=0.6;}
+        else if(hk==6){vec2 f=abs(fract(vec2(al,sd)/2.4)-0.5);if(max(f.x,f.y)<0.22){col+=thr*vec3(3.2,3.1,2.9);break;}alb=vec3(0.85);}  // light panels
+        else{float u=hk<=2?al:sd,c=floor(u/1.2);vec3 pad=mod(c,4.)<1.?vec3(0.85,0.12,0.1):mod(c,4.)<2.?vec3(0.95,0.78,0.1):mod(c,4.)<3.?vec3(0.1,0.3,0.75):vec3(0.1,0.55,0.25);
+          alb=p.y<2.4?pad*(abs(fract(u/1.2)-0.5)>0.48?0.55:1.):vec3(0.92);}                  // padded walls
+        col+=thr*shade(p,n,alb,rd,hk==6?0.:0.3);break;
       }else if(rg==4){
         if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=3;ro=p+rd*2e-3;continue;}                  // back into the hall
         if(hk==6){
@@ -922,7 +1058,7 @@ void main(){
       }
       vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):vec3(0.,-1.,0.);
       // mirror panels with dark seams: 2 m in the hall, 3.5 m in the pit, so you can read the height
-      float pnl=rg==1||rg==3?2.:3.5;vec2 uvp=hk<=2?vec2(al,p.y):hk<=4?vec2(sd,p.y):vec2(al,sd);
+      float pnl=rg==2?3.5:2.;vec2 uvp=hk<=2?vec2(al,p.y):hk<=4?vec2(sd,p.y):vec2(al,sd);
       vec2 g=abs(fract(uvp/pnl+0.5)-0.5)*pnl;
       if(min(g.x,g.y)<uFrame*0.6){col+=thr*shade(p,n,vec3(0.06,0.05,0.045),rd,0.3);break;}
       thr*=mirrorRi(dot(-rd,n),rg==2?0.12:1.);rd=reflect(rd,n);ro=p+n*1e-4;
@@ -958,6 +1094,12 @@ void main(){
         if(abs(sd)<uHW*uDoor&&p.y<HH){rg=1;ro=p+rd*2e-3;continue;}
         float sw=uFrame*0.6;
         if(p.y<HH+sw&&(abs(abs(sd)-uHW*uDoor)<sw||abs(abs(sd)-uHW)<sw||(abs(p.y-HH)<sw&&abs(sd)<uHW))){col+=thr*shade(p,n,vec3(0.09,0.075,0.06),rd,0.4);break;}
+      }
+      if(uMode==0&&(wi==uDW3||wi==uDW4)){
+        vec2 E=wi==uDW3?uE3:uE4;float dr=wi==uDW3?uDoor3:uDoor4,sd=dot(p.xz,vec2(-E.y,E.x));
+        if(abs(sd)<uHW*dr&&p.y<HH){rg=wi==uDW3?5:7;ro=p+rd*2e-3;continue;}
+        float sw=uFrame*0.6;
+        if(p.y<HH+sw&&(abs(abs(sd)-uHW*dr)<sw||abs(abs(sd)-uHW)<sw||(abs(p.y-HH)<sw&&abs(sd)<uHW))){col+=thr*shade(p,n,vec3(0.09,0.075,0.06),rd,0.4);break;}
       }
       if(uMode==0&&wi==uDW2){
         float sd=dot(p.xz,vec2(-uE2.y,uE2.x));
@@ -1027,7 +1169,7 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
-const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false,gloss:false};
+const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false,door3:false,door4:false,gloss:false};
 // the door in the octagon: the wall straight ahead of where you start. door.v slides 0 (shut) to 1 (open)
 const door={v:0},HALL={HH:2.8,HL:14,PW:10,LEDGE:2.6};
 // the second door, across the room from the first: a 10 m hall to the Feeding Room (22 m deep, 18 m wide), walled with
@@ -1036,6 +1178,19 @@ const door2={v:0},FEED={HL:10,FD:22,FW:9},TOWERS=[[7.3,-4.6],[7.3,4.6],[14.7,-4.
 const doorWall2=()=>(doorWall()+Math.round(P.sides/2))%P.sides;
 const doorE2=()=>{const ph=2*Math.PI*doorWall2()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
 // keep a point (x, z with margin m) inside the second hall or the Feeding Room, in that frame
+// the Forest and the Bobo room, on the walls between the first two doors (with fewer than four sides some don't fit)
+const XR=[{key:'door3',name:'the Forest',st:{v:0},rgH:5,rgR:6,HL:8,D:14,W:7},{key:'door4',name:'the Bobo room',st:{v:0},rgH:7,rgR:8,HL:8,D:16,W:8}];
+XR[0].wall=()=>(doorWall()+Math.round(P.sides/4))%P.sides;
+XR[1].wall=()=>(doorWall()-Math.round(P.sides/4)+2*P.sides)%P.sides;
+const xrOn=r=>{if(P.room!=='oct')return false;const w=r.wall(),used=[doorWall(),doorWall2()];if(r===XR[1])used.push(XR[0].wall());return !used.includes(w);};
+const xrE=r=>{const ph=2*Math.PI*r.wall()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
+function xrClamp(r,al,sd,m){
+  const A=P.width/2,a0=A+r.HL,hw=doorHW()-m;
+  if(al<=a0+0.3)return [al,Math.max(-hw,Math.min(hw,sd))];
+  const mm=0.3+m;al=Math.min(al,a0+r.D-mm);sd=Math.max(-(r.W-mm),Math.min(r.W-mm,sd));
+  if(al<a0+mm&&Math.abs(sd)>hw)al=a0+mm;
+  return [al,sd];
+}
 function feedClamp(al,sd,m){
   const A=P.width/2,a0=A+FEED.HL,hw=doorHW()-m;
   if(al<=a0+0.3)return [al,Math.max(-hw,Math.min(hw,sd))];
@@ -1050,7 +1205,12 @@ const doorE=()=>{const ph=2*Math.PI*doorWall()/P.sides;return [Math.cos(ph),Math
 const doorHW=()=>Math.min(1.2,(P.width/2)*Math.tan(Math.PI/P.sides)*0.85);
 // where a point is: 0 room, 1 hall, 2 pit (with its distance along the hall and sideways)
 function whereIs(x,z){const [ex,ez]=doorE(),al=x*ex+z*ez,sd=-x*ez+z*ex,A=(P.width/2);
-  if(P.room==='oct'){const [fx,fz]=doorE2(),a2=x*fx+z*fz;if(a2>A)return {al:a2,sd:-x*fz+z*fx,rg:a2<=A+FEED.HL?3:4};}   // second hall, Feeding Room
+  if(P.room==='oct'){
+    const [fx,fz]=doorE2(),a2=x*fx+z*fz,s2=-x*fz+z*fx;
+    if(a2>A&&Math.abs(s2)<(a2<=A+FEED.HL?doorHW()+0.6:FEED.FW+0.6))return {al:a2,sd:s2,rg:a2<=A+FEED.HL?3:4};   // second hall, Feeding Room
+    for(const r of XR){if(!xrOn(r))continue;const [gx,gz]=xrE(r),a=x*gx+z*gz,sv=-x*gz+z*gx;
+      if(a>A&&Math.abs(sv)<(a<=A+r.HL?doorHW()+0.6:r.W+0.6))return {al:a,sd:sv,rg:a<=A+r.HL?r.rgH:r.rgR,xr:r};}   // the Forest, the Bobo room
+  }
   return {al,sd,rg:P.room!=='oct'||al<=A?0:al<=A+HALL.HL?1:2};}
 const SL=[
   ['width','Room width across flats',2.5,20,0.1,v=>v.toFixed(1)+' m','oct'],
@@ -1338,6 +1498,9 @@ function collide(){
      if(a2>A0+FEED.HL||(a2>A0-0.55&&Math.abs(s2)<hw&&(pass2||a2>A0))){
        if(!pass2&&a2<=A0+FEED.HL)a2=Math.max(a2,A0+0.45);
        [a2,s2]=feedClamp(a2,s2,0.42);cam.x=a2*fx-s2*fz;cam.z=a2*fz+s2*fx;return;}}
+    for(const r of XR){if(!xrOn(r))continue;const pass=r.st.v>0.9,[gx,gz]=xrE(r);let a=cam.x*gx+cam.z*gz,sv=-cam.x*gz+cam.z*gx;
+      if((a>A0+r.HL&&Math.abs(sv)<r.W+0.6)||(a>A0-0.55&&Math.abs(sv)<hw&&(pass||a>A0))){
+        if(!pass&&a<=A0+r.HL)a=Math.max(a,A0+0.45);[a,sv]=xrClamp(r,a,sv,0.42);cam.x=a*gx-sv*gz;cam.z=a*gz+sv*gx;return;}}
   }
   const A=apo()-0.55;
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=cam.x*dx+cam.z*dz;if(s>A){cam.x-=dx*(s-A);cam.z-=dz*(s-A);}}
@@ -1681,7 +1844,7 @@ function frame(now){
     if(n<MAXN()){draw(1/(n+1));n++;}
     $('spp').textContent=n>=MAXN()?`${n} samples · settled`:`${n} samples`;
   }
-  netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);
+  netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);boboTick(now);forestTick();
   requestAnimationFrame(frame);
 }
 function draw(blend,xr){
@@ -1706,6 +1869,8 @@ function draw(blend,xr){
       if(w.rg===1)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door.v>0.9);
       if(w.rg===3)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door2.v>0.9);
       if(w.rg===4){const c=feedClamp(w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<6;}
+      if(w.xr){if(w.rg===w.xr.rgH)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||w.xr.st.v>0.9);
+        const c=xrClamp(w.xr,w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<4.5;}
       if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>(me.dy<0?-PIT_DEPTH:0.2)&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2&&w.al>apo()+HALL.HL+(v[1]<0?0.2:-9);
       if(v[1]>P.height-0.2)return false;
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
@@ -1720,6 +1885,9 @@ function draw(blend,xr){
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   {const w=whereIs(eye[0],eye[2]),de=doorE();gl.uniform1i(U.uRg0,w.rg);gl.uniform1f(U.uDoor,P.room==='oct'?door.v:0);gl.uniform1f(U.uHW,doorHW());
    gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());
+   {const r3=XR[0],r4=XR[1],e3=xrE(r3),e4=xrE(r4);
+    gl.uniform2f(U.uE3,e3[0],e3[1]);gl.uniform2f(U.uE4,e4[0],e4[1]);gl.uniform1i(U.uDW3,xrOn(r3)?r3.wall():-1);gl.uniform1i(U.uDW4,xrOn(r4)?r4.wall():-1);
+    gl.uniform1f(U.uDoor3,xrOn(r3)?r3.st.v:0);gl.uniform1f(U.uDoor4,xrOn(r4)?r4.st.v:0);boboBind(U);}
    {const d2=doorE2();gl.uniform1f(U.uDoor2,P.room==='oct'?door2.v:0);gl.uniform2f(U.uE2,d2[0],d2[1]);gl.uniform1i(U.uDW2,doorWall2());feedBind(U);}gl.uniform1f(U.uSkyOn,skyOn?1:0);gl.uniform1f(U.uSkyT,performance.now()/1000);
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(U.uSky,4);gl.activeTexture(gl.TEXTURE0);}
   gl.uniform1i(U.uWallKind,P.walls==='panel'?1:0);
@@ -1834,7 +2002,7 @@ syncCart();
 // ---------------- online: a relay passes positions, chat and call setup; pictures and voices go browser to browser ----------------
 const RELAY=(()=>{const q=new URLSearchParams(location.search).get('relay');return q&&/^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)?q:'wss://funhaus-relay.samuelling.workers.dev';})();
 const onSite=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc','door','door2'];
+const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc','door','door2','door3','door4'];
 const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
 let ws=null,myId=null,roomCode=null,online=false,leaving=false,retries=0,retryT=0;
 let lastSent=null,lastSendT=0,cfgStr='',cfgT=0,cartStr='',talkStream=null,talkWanted=false,outC=null,outCtx=null,outTrack=null,lastOut=0,lastAtlas=0;
@@ -1902,7 +2070,7 @@ function onNet(m){
     case 'st':{const q=p||addPeer({id:m.from},false);const first=!q.st;q.st={x:m.x,z:m.z,yaw:m.yaw,scr:m.scr,tilt:m.tilt||0,fx:m.fx||0,fz:m.fz||0};if(first){q.dx=m.x;q.dz=m.z;q.dyaw=m.yaw;}dirty=true;break;}
     case 'chat':if(p){chatLine(p.name||'Guest',m.text);p.say=m.text;p.sayUntil=performance.now()+12000;p.sayEl.textContent=m.text;}break;
     case 'cfg':applyCfg(m.cfg);break;
-    case 'punch':if(p){p[m.s==='r'?'pr':'pl']=performance.now()/1000;dirty=true;}break;
+    case 'punch':if(p){p[m.s==='r'?'pr':'pl']=performance.now()/1000;dirty=true;if(p.st)setTimeout(()=>boboPunch(gloveFrom(p.dx,p.dz,p.dyaw,m.s==='r'?'r':'l'),p.dx,p.dz),REACH_AT*1000);}break;
     case 'hit':onHit(m.from,m.dx,m.dz);break;
     case 'sig':onSig(m.from,m.data);break;
     case 'leave':if(p){chatLine('',(p.name||'Someone')+' left.',true);dropPeer(m.from);netUI();}break;
@@ -2119,6 +2287,7 @@ function punch(side){
 function gloveFrom(x,z,yaw,side){const sx=side==='r'?1:-1,sy=Math.sin(yaw),cy=Math.cos(yaw),lx=0.20*sx,lz=0.82;return [x+lx*cy+lz*sy,z+lx*sy-lz*cy];}
 function checkLanded(side){
   const g=gloveFrom(cam.x,cam.z,cam.yaw,side);let best=null,bd=1e9;
+  boboPunch(g,cam.x,cam.z);
   if(online)for(const p of peers.values()){
     if(!p.st||(p.cart&&p.cart.av==='pillar')||p.dy<0)continue;
     const tl=Math.abs(p.dtilt||0);if(tl>0.6&&tl<1.2)continue;                 // on its way over: nothing to hit
@@ -2254,7 +2423,9 @@ function clampXZ(x,z,m,free){
   if(P.room==='ball'){const R=P.ballD/2*0.86-m,d=Math.hypot(x,z);return d>R?[x*R/d,z*R/d]:[x,z];}
   const w=whereIs(x,z),A=P.width/2;
   {const [fx,fz]=doorE2(),a2=x*fx+z*fz,s2=-x*fz+z*fx;
-   if(P.room==='oct'&&(a2>A||(a2>A-m&&Math.abs(s2)<doorHW()&&door2.v>0.9))){const [a,s]=feedClamp(a2,s2,m);return [a*fx-s*fz,a*fz+s*fx];}}
+   if(P.room==='oct'&&(a2>A||(a2>A-m&&Math.abs(s2)<doorHW()&&door2.v>0.9))&&Math.abs(s2)<FEED.FW+0.6){const [a,s]=feedClamp(a2,s2,m);return [a*fx-s*fz,a*fz+s*fx];}}
+  for(const r of XR){if(!xrOn(r))continue;const [gx,gz]=xrE(r),a=x*gx+z*gz,sv=-x*gz+z*gx;
+    if((a>A&&Math.abs(sv)<(a<=A+r.HL?doorHW()+0.6:r.W+0.6))||(a>A-m&&Math.abs(sv)<doorHW()&&r.st.v>0.9)){const [a1,s1]=xrClamp(r,a,sv,m);return [a1*gx-s1*gz,a1*gz+s1*gx];}}
   if(w.rg>0||(w.al>A-m&&Math.abs(w.sd)<doorHW()&&door.v>0.9)){const [ex,ez]=doorE(),hw=doorHW()-m;
     if(free&&w.al>A+HALL.HL)return [x,z];              // the ledge has no rail
     const sd=Math.max(-hw,Math.min(hw,w.sd)),al=Math.min(w.al,A+HALL.HL+HALL.LEDGE-m);return [al*ex-sd*ez,al*ez+sd*ex];}
@@ -2381,6 +2552,9 @@ $('standbtn').addEventListener('click',standUp);
 // Punch the door with both fists at once (the two punches within 0.4 s, glove range of the door) to open it, or to
 // shut it again; it works from either side. Whoever opens it opens it for the whole room.
 function setDoor(which,open){
+  if(typeof which==='object'){const r=which;if(P[r.key]===open)return;P[r.key]=open;doorSound(open,r);
+    if(bot.on)botEvent(open?(r.rgR===6?'[A mirror door slid open onto a hallway to the Forest: a quiet meditation room walled with screens showing a calm forest all round.]':'[A mirror door slid open onto a hallway to the Bobo room, packed wall to wall with inflatable clown punching dolls that bounce back up.]'):'[A mirror door slid shut.]',true);
+    dirty=true;return;}
   if(which===1){if(P.door===open)return;P.door=open;doorSound(open,1);
     if(bot.on)botEvent(open?'[A mirror door slid open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[The mirror door slid shut.]',true);}
   else{if(P.door2===open)return;P.door2=open;doorSound(open,2);
@@ -2390,21 +2564,21 @@ function setDoor(which,open){
 // the doors open by themselves when someone comes up to them
 function autoDoors(){
   if(P.room!=='oct'||me.dy<0)return;const A=apo();
-  for(const which of [1,2]){const [x,z]=which===1?doorE():doorE2(),al=cam.x*x+cam.z*z,sd=-cam.x*z+cam.z*x;
+  for(const which of [1,2,...XR.filter(xrOn)]){const [x,z]=which===1?doorE():which===2?doorE2():xrE(which),al=cam.x*x+cam.z*z,sd=-cam.x*z+cam.z*x;
     if(Math.abs(sd)<doorHW()+0.6&&Math.abs(al-A)<2.0)setDoor(which,true);}
 }
 function tryDoor(){
   if(P.room!=='oct'||me.state!=='up'||P.av==='pillar')return;
-  for(const which of [1,2]){
-    const [ex,ez]=which===1?doorE():doorE2(),al=cam.x*ex+cam.z*ez,sd=-cam.x*ez+cam.z*ex,face=Math.sin(cam.yaw)*ex-Math.cos(cam.yaw)*ez,A=apo();
+  for(const which of [1,2,...XR.filter(xrOn)]){
+    const [ex,ez]=which===1?doorE():which===2?doorE2():xrE(which),al=cam.x*ex+cam.z*ez,sd=-cam.x*ez+cam.z*ex,face=Math.sin(cam.yaw)*ex-Math.cos(cam.yaw)*ez,A=apo();
     if(Math.abs(sd)>doorHW()+0.3)continue;
     const fromRoom=al<=A&&A-al<1.45&&face>0.55,fromHall=al>A&&al-A<1.45&&face<-0.55;
     if(!fromRoom&&!fromHall)continue;
-    setDoor(which,which===1?!P.door:!P.door2);return;
+    setDoor(which,which===1?!P.door:which===2?!P.door2:!P[which.key]);return;
   }
 }
 function doorSound(open,which){
-  if(!actx||!soundOn)return;const [ex,ez]=which===2?doorE2():doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
+  if(!actx||!soundOn)return;const [ex,ez]=typeof which==='object'?xrE(which):which===2?doorE2():doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
   // a heavy panel rumbling along its track, then the thud of the stop
   let lp=0;for(let i=0;i<len;i++){const s=i/sr;lp+=(Math.random()*2-1-lp)*0.02;const env=Math.min(1,s*6)*(s<1.5?1:Math.exp(-(s-1.5)*30));
     d[i]=lp*env*2.2*(1+0.3*Math.sin(2*Math.PI*7*s))+(s>1.5?Math.sin(2*Math.PI*48*s)*Math.exp(-(s-1.5)*14)*0.6:0);}
@@ -2419,6 +2593,7 @@ function doorTick(dt){
   if(door2.v!==tgt2){const s=dt/1.5;door2.v=tgt2>door2.v?Math.min(tgt2,door2.v+s):Math.max(tgt2,door2.v-s);dirty=true;}
   if((door.v>0||door2.v>0)&&!mc&&!mcFail)loadClouds();
   if(door2.v>0)feedStart();
+  for(const r of XR){const tg=xrOn(r)&&P[r.key]?1:0;if(r.st.v!==tg){const st=dt/1.5;r.st.v=tg>r.st.v?Math.min(tg,r.st.v+st):Math.max(tg,r.st.v-st);dirty=true;}}
   autoDoors();
   // a nudge for anyone standing at a shut door
   const A=apo(),[ex,ez]=doorE(),[fx,fz]=doorE2(),ok=P.room==='oct'&&me.state==='up'&&P.av!=='pillar';
@@ -2643,6 +2818,109 @@ function feedAfterDraw(now){
   }
 }
 window.__feed=feed;
+
+// ---------------- the Bobo room ----------------
+// 182 inflatable punching clowns on a grid. Each leans by a tilt vector on a spring (it rocks back up on its weighted
+// bottom), gets knocked by gloves, leans away from carts wading through, and bumps its neighbours. Every browser runs
+// the dolls itself from where everyone is and when they punch, so everyone sees much the same thing.
+const BOBO={X0:2.4,Z0:-7.2,S:1.05,NX:13,NZ:14},bobo={dolls:null,tex:null,data:new Float32Array(16*16*4),dirty:true,last:0,quiet:0};
+function boboInit(){
+  const rnd=rngFrom(4242);bobo.dolls=[];
+  for(let j=0;j<BOBO.NZ;j++)for(let i=0;i<BOBO.NX;i++){const ox=(rnd()-0.5)*0.16,oz=(rnd()-0.5)*0.16;
+    bobo.dolls.push({i,j,x:BOBO.X0+(i+0.5)*BOBO.S+ox,z:BOBO.Z0+(j+0.5)*BOBO.S+oz,ox,oz,tx:0,tz:0,vx:0,vz:0});}
+}
+// the room's frame: x along the fourth hall from the room's near wall, z across
+function boboLocal(wx,wz){const [ex,ez]=xrE(XR[1]),a=wx*ex+wz*ez-(apo()+XR[1].HL);return [a,-wx*ez+wz*ex];}
+function boboPunch(g,fromX,fromZ){
+  if(!bobo.dolls||!xrOn(XR[1]))return;const [gx,gz]=boboLocal(g[0],g[1]),[fx,fz]=boboLocal(fromX,fromZ);let hit=null,hd=0.5;
+  for(const d of bobo.dolls){const px=d.x+d.tx*0.9,pz=d.z+d.tz*0.9,dd=Math.hypot(px-gx,pz-gz);if(dd<hd){hd=dd;hit=d;}}
+  if(!hit)return;let dx=hit.x-fx,dz=hit.z-fz;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  hit.vx+=dx*5.5;hit.vz+=dz*5.5;bobo.quiet=0;boing(hit);
+}
+function boboTick(now){
+  const near=xrOn(XR[1])&&XR[1].st.v>0;if(!near)return;
+  if(!bobo.dolls)boboInit();
+  const dt=Math.min(0.033,(now-(bobo.last||now))/1000)||0.016;bobo.last=now;
+  if(bobo.quiet>3&&!boboCartsNear())return;          // all still and nobody about: nothing to do
+  const carts=[];if(P.you&&!(me.dy<0))carts.push(boboLocal(cam.x,cam.z));if(bot.on&&!(bot.dy<0))carts.push(boboLocal(bot.x,bot.z));
+  for(const p of peers.values())if(p.st&&!(p.dy<0))carts.push(boboLocal(p.dx,p.dz));
+  let moving=0;
+  for(const d of bobo.dolls){
+    // spring back up, damped: a wobble of about 1.1 Hz that dies away in a few seconds
+    d.vx+=(-48*d.tx-1.7*d.vx)*dt;d.vz+=(-48*d.tz-1.7*d.vz)*dt;
+    // carts wading through push the dolls aside
+    for(const [cx,cz] of carts){const hx=d.x+d.tx*0.7,hz=d.z+d.tz*0.7,dx=hx-cx,dz=hz-cz,r=Math.hypot(dx,dz);
+      if(r<0.78&&r>1e-4){const k=(0.78-r)/0.78;d.vx+=dx/r*k*22*dt*4;d.vz+=dz/r*k*22*dt*4;if(k>0.5&&Math.random()<dt*0.8)squish(d);}}
+    d.tx+=d.vx*dt;d.tz+=d.vz*dt;
+    const t=Math.hypot(d.tx,d.tz);if(t>0.9){d.tx*=0.9/t;d.tz*=0.9/t;d.vx*=-0.3;d.vz*=-0.3;}
+    if(t>0.004||Math.abs(d.vx)+Math.abs(d.vz)>0.01)moving++;
+  }
+  // heads that lean into each other push apart and share their swing
+  for(const d of bobo.dolls)for(const e of [d.i+1<BOBO.NX?bobo.dolls[d.j*BOBO.NX+d.i+1]:null,d.j+1<BOBO.NZ?bobo.dolls[(d.j+1)*BOBO.NX+d.i]:null]){
+    if(!e)continue;
+    const dx=(e.x+e.tx*1.1)-(d.x+d.tx*1.1),dz=(e.z+e.tz*1.1)-(d.z+d.tz*1.1),r=Math.hypot(dx,dz);
+    if(r<0.5&&r>1e-4){const nx=dx/r,nz=dz/r,rv=(d.vx-e.vx)*nx+(d.vz-e.vz)*nz,o=(0.5-r)*0.5;
+      d.tx-=nx*o;d.tz-=nz*o;e.tx+=nx*o;e.tz+=nz*o;if(rv>0){d.vx-=nx*rv*0.6;d.vz-=nz*rv*0.6;e.vx+=nx*rv*0.6;e.vz+=nz*rv*0.6;}}
+  }
+  bobo.quiet=moving?0:bobo.quiet+dt;
+  if(moving||bobo.dirty){for(const d of bobo.dolls){const o=(d.j*16+d.i)*4;bobo.data[o]=d.tx;bobo.data[o+1]=d.tz;bobo.data[o+2]=d.ox;bobo.data[o+3]=d.oz;}bobo.dirty=true;dirty=true;}
+}
+function boboCartsNear(){const w=whereIs(cam.x,cam.z);if(w.xr===XR[1])return true;for(const p of peers.values()){if(p.st&&whereIs(p.dx,p.dz).xr===XR[1])return true;}return bot.on&&whereIs(bot.x,bot.z).xr===XR[1];}
+function boboBind(U){
+  if(!bobo.tex){bobo.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,bobo.tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,16,16,0,gl.RGBA,gl.FLOAT,bobo.data);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);bobo.dirty=true;}
+  gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,bobo.tex);
+  if(bobo.dirty){if(!bobo.dolls)boboInit();for(const d of bobo.dolls){const o=(d.j*16+d.i)*4;bobo.data[o]=d.tx;bobo.data[o+1]=d.tz;bobo.data[o+2]=d.ox;bobo.data[o+3]=d.oz;}
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,16,16,gl.RGBA,gl.FLOAT,bobo.data);bobo.dirty=false;}
+  gl.uniform1i(U.uBobo,7);gl.activeTexture(gl.TEXTURE0);
+}
+// a punched doll: a vinyl thump and a rubbery boing; wading through, the odd squeak of vinyl on vinyl
+function boing(d){
+  if(!actx||!soundOn)return;const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain(),n=actx.createBufferSource(),ng=actx.createGain(),f=actx.createBiquadFilter();
+  const b=actx.createBuffer(1,actx.sampleRate*0.12|0,actx.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*Math.exp(-i/x.length*6);
+  n.buffer=b;f.type='lowpass';f.frequency.value=700;n.connect(f);f.connect(ng);ng.gain.value=0.5;ng.connect(inMono);ng.connect(master);
+  const f0=150+Math.random()*60;o.frequency.setValueAtTime(f0*1.6,t);o.frequency.exponentialRampToValueAtTime(f0*0.55,t+0.35);
+  const lfo=actx.createOscillator(),lg=actx.createGain();lfo.frequency.value=13;lg.gain.value=f0*0.12;lfo.connect(lg);lg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.2,t+0.01);g.gain.exponentialRampToValueAtTime(0.001,t+0.45);
+  o.connect(g);g.connect(master);g.connect(inMono);o.start(t);lfo.start(t);o.stop(t+0.5);lfo.stop(t+0.5);n.start(t);
+}
+function squish(d){
+  if(!actx||!soundOn)return;const t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='sawtooth';
+  const f=500+Math.random()*400;o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*1.4,t+0.12);
+  const bp=actx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f*2;bp.Q.value=4;
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.03,t+0.02);g.gain.exponentialRampToValueAtTime(0.0005,t+0.15);
+  o.connect(bp);bp.connect(g);g.connect(master);o.start(t);o.stop(t+0.17);
+}
+// ---------------- the Forest's sound ----------------
+// Made here, not recorded: a breeze in the leaves, a stream, and birds now and then. It fades in down the hall.
+const forest={g:null,next:0};
+function forestTick(){
+  if(!actx)return;const w=whereIs(cam.x,cam.z),inF=soundOn&&w.xr===XR[0]?(w.rg===6?1:Math.max(0,1-(apo()+XR[0].HL-w.al)/5)):0;
+  if(!forest.g){if(!inF)return;
+    forest.g=actx.createGain();forest.g.gain.value=0;forest.g.connect(master);
+    const b=actx.createBuffer(2,actx.sampleRate*4,actx.sampleRate);for(let c=0;c<2;c++){const x=b.getChannelData(c);let v=0;for(let i=0;i<x.length;i++){v=v*0.97+(Math.random()*2-1)*0.06;x[i]=v;}}
+    const wind=actx.createBufferSource();wind.buffer=b;wind.loop=true;const wf=actx.createBiquadFilter();wf.type='bandpass';wf.frequency.value=500;wf.Q.value=0.6;
+    const wl=actx.createOscillator(),wlg=actx.createGain();wl.frequency.value=0.07;wlg.gain.value=250;wl.connect(wlg);wlg.connect(wf.frequency);
+    const wg=actx.createGain();wg.gain.value=0.5;wind.connect(wf);wf.connect(wg);wg.connect(forest.g);wind.start();wl.start();
+    const b2=actx.createBuffer(2,actx.sampleRate*3,actx.sampleRate);for(let c=0;c<2;c++){const x=b2.getChannelData(c);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;}
+    const st=actx.createBufferSource();st.buffer=b2;st.loop=true;const sf=actx.createBiquadFilter();sf.type='bandpass';sf.frequency.value=2600;sf.Q.value=0.8;
+    const sg=actx.createGain();sg.gain.value=0.035;st.connect(sf);sf.connect(sg);sg.connect(forest.g);st.start();
+  }
+  forest.g.gain.setTargetAtTime(inF*P.vol*0.9,actx.currentTime,0.6);
+  if(inF>0.3&&actx.currentTime>forest.next){
+    forest.next=actx.currentTime+2.5+Math.random()*6;
+    // a bird: a few quick whistles, each a little sweep, from somewhere off to one side
+    const t0=actx.currentTime,pan=actx.createStereoPanner();pan.pan.value=Math.random()*1.6-0.8;pan.connect(forest.g);
+    const base=2400+Math.random()*1800,n=2+Math.floor(Math.random()*5),kind=Math.random();
+    for(let i=0;i<n;i++){const t=t0+i*(0.09+Math.random()*0.08),o=actx.createOscillator(),g=actx.createGain(),f=base*(0.9+Math.random()*0.25);
+      o.frequency.setValueAtTime(kind<0.5?f:f*1.25,t);o.frequency.exponentialRampToValueAtTime(kind<0.5?f*1.3:f*0.8,t+0.07);
+      g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.05,t+0.01);g.gain.exponentialRampToValueAtTime(0.0005,t+0.08);
+      o.connect(g);g.connect(pan);o.start(t);o.stop(t+0.09);}
+  }
+}
+
+window.__xr={XR,bobo};
 
 
 // Mega-Clouds, Matt's cloud simulator, draws the sky: its overhead painted skies, loaded straight from its site.

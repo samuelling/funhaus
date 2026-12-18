@@ -34,7 +34,7 @@ function cleanCfg(c) {
   const o = {};
   for (const [k, ok] of Object.entries(CFG_KEYS)) if (ok.includes(c[k])) o[k] = c[k];
   for (const [k, lo, hi] of [['sides', 3, 12], ['width', 2, 40], ['height', 2, 20], ['ballD', 2, 40], ['tile', 0.1, 20], ['center', 0, 2]]) if (typeof c[k] === 'number') o[k] = num(c[k], lo, hi);
-  for (const k of ['mf', 'mc', 'door', 'door2']) if (typeof c[k] === 'boolean') o[k] = c[k];
+  for (const k of ['mf', 'mc', 'door', 'door2', 'door3', 'door4']) if (typeof c[k] === 'boolean') o[k] = c[k];
   return o;
 }
 
