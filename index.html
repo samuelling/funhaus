@@ -30,6 +30,7 @@ body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
 #spp{font-size:13px;color:var(--dim);text-shadow:0 1px 6px #000;white-space:nowrap}
 </style>
 <canvas id="c"></canvas>
+<div id="ytl" aria-hidden="true"></div>
 <header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · V to speak to the bot · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
 
 <style>
@@ -98,6 +99,9 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 @media (pointer:coarse){#fight{display:flex}}
 #standbtn{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;padding:12px 26px;background:var(--acc);color:#04201a;border-color:var(--acc);box-shadow:0 4px 30px rgba(0,0,0,.6)}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#ytl{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--ph,0px));overflow:hidden;pointer-events:none}
+#ytl .yw{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#000;will-change:transform}
+#ytl iframe,#ytl .yw>div{position:absolute;border:0;pointer-events:none}
 #pitend{position:fixed;inset:0;z-index:20;background:#000;display:grid;place-items:center;padding:24px;text-align:center}
 #pitend .pe{max-width:46ch;transition:opacity .5s}#pitend.dim .pe{opacity:0;pointer-events:none}
 #pitend h2{margin:0 0 8px;font-size:22px}#pitend p{margin:0 0 18px;color:var(--dim);font-size:14px}
@@ -197,7 +201,10 @@ uniform int uWallKind;
 // the door, its mirrored hallway and the pit at the end of it (octagon room only). e = the door wall's outward
 // direction; "al" is distance along e, "sd" sideways. Room: al<uA. Hall: uA..P0, |sd|<uHW, y 0..HH. Pit: P0..P1, |sd|<PW.
 uniform float uDoor,uHW,uSkyOn,uSkyT;uniform vec2 uE;uniform int uDW,uRg0;uniform sampler2D uSky;
+// the second door, opposite the first: a hallway (region 3) to the Feeding Room (region 4), walled with stacks of sets
+uniform float uDoor2;uniform vec2 uE2;uniform int uDW2;uniform sampler2D uCells,uThumbs;
 const float HH=2.8,HL=14.,PW=10.,TOP=90.,DEPTH=150.,LEDGE=2.6;
+const float HL2=10.,FD=22.,FW=9.,FH=9.;   // second hall length; the Feeding Room's depth, half width, ceiling
 const vec3 DAYL=vec3(0.55,0.68,0.9)*1.3;
 out vec4 frag;
 const float PI=3.14159265;
@@ -245,7 +252,7 @@ void loadAv(int a){
 vec3 bR(){return vec3(-gAF.y,0.,gAF.x);}
 vec3 bF(){return vec3(gAF.x,0.,gAF.y);}
 vec3 bP(){return vec3(gAP.x,0.,gAP.y);}
-float gMat,gNoAnt;int gK;vec3 gHS;
+float gMat,gNoAnt,gFlat,gCFM,gCSlot,gCF;int gK;vec3 gHS;
 // ---------- SDF sculpting of the TV stack ----------
 float sdRB(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
 float sdRR(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
@@ -270,7 +277,7 @@ void scrLayout(int k,vec3 hs,out vec2 c,out vec2 sh,out float rc,out float rec,o
   else if(k==2){c=vec2(-hs.x*0.20,hs.y*0.04);sh=vec2(hs.x*0.58,hs.y*0.66);rc=0.18;rec=0.014;bul=0.010;}
   else if(k==3){c=vec2(0.,hs.y*0.14);sh=vec2(hs.x*0.70,hs.y*0.60);rc=0.16;rec=0.03;bul=0.012;}
   else{c=vec2(-hs.x*0.17,0.);sh=vec2(hs.x*0.58,hs.y*0.70);rc=0.32;rec=0.022;bul=0.016;}
-  rc*=min(sh.x,sh.y);
+  rc*=min(sh.x,sh.y);if(gFlat>0.5)bul=0.0004;
 }
 float glassSDF(vec3 p,vec2 c,vec2 sh,float rc,float zf,float bul){
   float Rs=dot(sh,sh)/(2.*bul);
@@ -431,6 +438,57 @@ float hitAvatar(vec3 ro,vec3 rd,float tmax,int steps,bool detail){
   }
   return -1.;
 }
+// ---------- the Feeding Room: walls and towers of stacked sets ----------
+// faces in the room's frame (x along the second hall, from the room's near wall; z across): centre, inward normal,
+// half length, rows of sets. Each cell's set (style, size, what it shows) comes from uCells, written by the page.
+const vec4 FC[20]=vec4[20](vec4(0.,0.,1.,0.),vec4(FD,0.,-1.,0.),vec4(FD*0.5,-FW,0.,1.),vec4(FD*0.5,FW,0.,-1.),
+  vec4(8.2,-4.6,1.,0.),vec4(6.4,-4.6,-1.,0.),vec4(7.3,-3.7,0.,1.),vec4(7.3,-5.5,0.,-1.),
+  vec4(8.2,4.6,1.,0.),vec4(6.4,4.6,-1.,0.),vec4(7.3,5.5,0.,1.),vec4(7.3,3.7,0.,-1.),
+  vec4(15.6,-4.6,1.,0.),vec4(13.8,-4.6,-1.,0.),vec4(14.7,-3.7,0.,1.),vec4(14.7,-5.5,0.,-1.),
+  vec4(15.6,4.6,1.,0.),vec4(13.8,4.6,-1.,0.),vec4(14.7,5.5,0.,1.),vec4(14.7,3.7,0.,-1.));
+const vec2 FL[20]=vec2[20](vec2(FW,15.),vec2(FW,15.),vec2(FD*0.5-0.75,15.),vec2(FD*0.5-0.75,15.),
+  vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),
+  vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.),vec2(0.9,11.));
+const vec2 TW[4]=vec2[4](vec2(7.3,-4.6),vec2(7.3,4.6),vec2(14.7,-4.6),vec2(14.7,4.6));
+vec2 mapFeed(vec3 p,bool detail){
+  vec2 e=uE2,sv=vec2(-e.y,e.x),lp=vec2(dot(p.xz,e)-(uA+HL2),dot(p.xz,sv));
+  vec2 res=vec2(1e9,0.);float slab=1e9;
+  gNoAnt=1.;
+  for(int f=0;f<20;f++){
+    vec4 F=FC[f];vec2 G=FL[f];vec2 q=lp-F.xy;float din=dot(q,F.zw);
+    if(din<-0.02)continue;
+    float u=dot(q,vec2(-F.w,F.z)),L=G.x,top=G.y*0.5,ou=max(abs(u)-L,0.),up=max(p.y-top,0.);
+    if(din>0.74||ou>0.||up>0.){slab=min(slab,length(vec3(max(din-0.72,0.),ou,up))+0.002);continue;}
+    float cols=max(1.,floor(2.*L/0.62)),cw=2.*L/cols;
+    float ci=clamp(floor((u+L)/cw),0.,cols-1.),cj=clamp(floor(p.y/0.5),0.,G.y-1.);
+    vec4 cd=texelFetch(uCells,ivec2(int(ci),f*16+int(cj)),0);
+    float uc=-L+(ci+0.5)*cw,yc=(cj+0.5)*0.5,bord=min(cw*0.5-abs(u-uc),0.25-abs(p.y-yc));
+    if(cd.z<-0.5){if(max(bord,0.)+0.01<res.x)res=vec2(max(bord,0.)+0.01,2.);continue;}
+    gFlat=cd.z>0.5?1.:0.;
+    int k=int(cd.x+0.5);vec3 hs=vec3(cw*0.45,0.21,0.20)*(0.8+0.2*cd.y);
+    vec3 lq=vec3(-(u-uc),p.y-yc,din-1.84*hs.z-0.01);
+    vec2 dd=sdTV(k,lq,hs);dd.x=min(dd.x,max(bord,0.)+0.008);
+    if(dd.x<res.x){res=dd;if(detail){gK=k;gHS=hs;gLP=lq;gCFM=cd.z;gCSlot=cd.w;gCF=gFlat;}}
+  }
+  for(int i=0;i<4;i++){float d=sdBx(vec3(lp.x-TW[i].x,p.y-2.75,lp.y-TW[i].y),vec3(0.9,2.75,0.9));if(d<res.x){res=vec2(d,2.);if(detail){gCFM=-1.;gCF=0.;}}}
+  gNoAnt=0.;gFlat=detail?gCF:0.;
+  res.x=min(res.x,slab);
+  return res;
+}
+float marchFeed(vec3 ro,vec3 rd,float tmax){
+  float t=0.;
+  for(int i=0;i<150;i++){
+    vec3 p=ro+rd*t;float d=mapFeed(p,false).x;
+    if(d<3e-4){
+      const vec2 k=vec2(1.,-1.);const float h=3e-4;
+      gWN=normalize(k.xyy*mapFeed(p+k.xyy*h,false).x+k.yyx*mapFeed(p+k.yyx*h,false).x+k.yxy*mapFeed(p+k.yxy*h,false).x+k.xxx*mapFeed(p+k.xxx*h,false).x);
+      gMat=mapFeed(p,true).y;
+      return t;
+    }
+    t+=d;if(t>tmax)return -1.;
+  }
+  return -1.;
+}
 // ---------- screen room: walls tiled with stacked sets ----------
 vec2 mapWallTV(vec3 p,bool detail){
   vec2 res=vec2(1e9,0.);float slab=1e9;
@@ -502,8 +560,8 @@ float hitAvs(vec3 ro,vec3 rd,float tmax,int steps,bool detail,bool skip0,out boo
 }
 vec3 feedCol(vec2 uv,float sa);
 vec3 screenEmit(vec2 suv,float sa,bool crt,bool round,float wm){
-  vec2 c2=suv-0.5;vec2 uw=crt?0.5+c2*(1.+0.12*dot(c2,c2)):suv;
-  if(gFM<0||uw.x<0.||uw.x>1.||uw.y<0.||uw.y>1.)return vec3(0.006,0.008,0.007);
+  vec2 c2=suv-0.5;vec2 uw=crt&&gFlat<0.5?0.5+c2*(1.+0.12*dot(c2,c2)):suv;
+  if((gFM<0&&gFM!=-2)||uw.x<0.||uw.x>1.||uw.y<0.||uw.y>1.)return vec3(0.006,0.008,0.007);
   vec3 e=pow(feedCol(uw,sa),vec3(2.2));
   if(crt){
     float nl=round?120.:150.;
@@ -549,9 +607,16 @@ vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
     if(abs(dot(q.xz,vec2(-uE.y,uE.x)))>uHW*uDoor||q.y>HH)cl=0.;
     day=exp(-max(uA+HL-al,0.)/4.);
   }
+  float al2=dot(p.xz,uE2),glow=0.;
+  if(uMode==0&&al2>uA+1e-3){
+    // down the second hall the lamp only shows through its door; in the Feeding Room the sets are the light
+    float a1=dot(LPOS.xz,uE2),f=(al2-uA)/(al2-a1);vec3 q=mix(p,LPOS,f);
+    if(abs(dot(q.xz,vec2(-uE2.y,uE2.x)))>uHW*uDoor2||q.y>HH||al2>uA+HL2)cl=0.;
+    glow=exp(-max(uA+HL2-al2,0.)/2.2)*(0.93+0.07*sin(uSkyT*9.+p.x*0.7)*sin(uSkyT*5.3+p.z));
+  }
   float v=(ndl>0.&&cl>0.)?vis(p+n*2e-3,L,d-0.05):0.;
   vec3 E=LCOL*cl*v/d2;
-  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.)));
+  vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.))+vec3(0.33,0.35,0.42)*glow*(0.65+0.35*max(n.y,0.)));
   if(spec>0.){vec3 hh=normalize(L-rd);c+=E*spec*pow(max(dot(n,hh),0.),90.)*ndl*6.;}
   return c;
 }
@@ -583,6 +648,12 @@ vec3 floorCol(vec2 q){
   return c;
 }
 vec3 feedCol(vec2 uv,float sa){
+  if(gFM==-2){
+    // a live feed's still: one 16:9 cell of the thumbnail atlas (16 x 16), cropped to fill the screen
+    vec2 q=uv-0.5;q.x=-q.x;const float A=16./9.;if(sa<A)q.x*=sa/A;else q.y*=A/sa;
+    vec2 cell=vec2(mod(gSlot,16.),15.-floor(gSlot/16.));
+    return texture(uThumbs,(cell+clamp(q+0.5,0.01,0.99))/16.).rgb;
+  }
   if(gFM==0){
     float i=floor(uv.x*7.);
     vec3 c=i<1.?vec3(.75):i<2.?vec3(.75,.75,0.):i<3.?vec3(0.,.75,.75):i<4.?vec3(0.,.75,0.):i<5.?vec3(.75,0.,.75):i<6.?vec3(.75,0.,0.):vec3(0.,0.,.75);
@@ -615,7 +686,7 @@ void main(){
   for(int b=0;b<128;b++){
     if(b>=uMaxB)break;
     pd+=length(ro-rprev);rprev=ro;
-    int id;vec3 on;
+    int id;vec3 on;gFlat=0.;
     float to=hitObj(ro,rd,b==0&&uSkipAv>0.5,id,on);
     float tw=1e9;int wi=-1;
     for(int i=0;i<12;i++){
@@ -633,14 +704,17 @@ void main(){
     int hk=0;
     if(rg>0){
       // hall (1) and pit (2) are boxes of planes; hk says which face: 1/2 sides, 3 near end, 4 far end, 5 below, 6 above
-      vec2 e=uE,sv=vec2(-e.y,e.x);float al=dot(ro.xz,e),sd=dot(ro.xz,sv),ad=dot(rd.xz,e),sdd=dot(rd.xz,sv);
-      float hw=rg==1?uHW:PW,a0=rg==1?uA:uA+HL,a1=rg==1?uA+HL:uA+HL+2.*PW,yb=rg==1?0.:-DEPTH,yt=rg==1?HH:TOP,tb=1e9;
+      vec2 e=rg>=3?uE2:uE,sv=vec2(-e.y,e.x);float al=dot(ro.xz,e),sd=dot(ro.xz,sv),ad=dot(rd.xz,e),sdd=dot(rd.xz,sv);
+      bool hl=rg==1||rg==3;
+      float hw=hl?uHW:rg==2?PW:FW,a0=rg==1||rg==3?uA:rg==2?uA+HL:uA+HL2,a1=rg==1?uA+HL:rg==2?uA+HL+2.*PW:rg==3?uA+HL2:uA+HL2+FD,
+            yb=rg==2?-DEPTH:0.,yt=hl?HH:rg==2?TOP:FH,tb=1e9;
       if(sdd>1e-7){float t=(hw-sd)/sdd;if(t<tb){tb=t;hk=1;}}else if(sdd<-1e-7){float t=(-hw-sd)/sdd;if(t<tb){tb=t;hk=2;}}
       if(ad<-1e-7){float t=(a0-al)/ad;if(t<tb){tb=t;hk=3;}}else if(ad>1e-7){float t=(a1-al)/ad;if(t<tb){tb=t;hk=4;}}
       if(rd.y<-1e-7){float t=(yb-ro.y)/rd.y;if(t<tb){tb=t;hk=5;}}else if(rd.y>1e-7){float t=(yt-ro.y)/rd.y;if(t<tb){tb=t;hk=6;}}
       tw=max(tb,0.);wi=-3;tf=1e9;tc=1e9;
     }
     if(uMode==2&&uWallKind==0){float tt=marchWall(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=uFeedMode;gSlot=0.;}}
+    if(rg==4){float tt=marchFeed(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=gCFM>0.5?-2:uFeedMode;gSlot=gCFM>0.5?gCSlot:0.;}}
     float tr=min(tw,min(tf,tc));
     gFoot=(pd+min(tr,id>0?to:1e9))*pixA*1.5;
     if(id>0&&to<tr){
@@ -740,7 +814,15 @@ void main(){
     }
     vec3 p=ro+rd*tr;
     if(wi==-3){
-      vec2 e=uE,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
+      vec2 e=rg>=3?uE2:uE,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
+      if(rg==3){
+        if(hk==4&&abs(sd)<uHW&&p.y<HH){rg=4;ro=p+rd*2e-3;continue;}                 // into the Feeding Room
+        if(hk==3&&abs(sd)<uHW*uDoor2&&p.y<HH){rg=0;ro=p+rd*2e-3;continue;}           // back through the second door
+      }else if(rg==4){
+        if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=3;ro=p+rd*2e-3;continue;}                  // back into the hall
+        vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
+        col+=thr*shade(p,n,hk==5?vec3(0.07,0.065,0.06):vec3(0.02),rd,hk==5?0.3:0.);break;  // dark floor, walls behind the stacks, ceiling
+      }
       if(hk==6){col+=thr*(rg==2?skyCol(rd,pixA):vec3(0.));if(rg==2)break;}
       if(hk==5&&rg==2)break;                                                   // the abyss
       if(hk==4&&rg==1){rg=2;ro=p+rd*2e-3;continue;}                             // out of the hall, over the pit
@@ -753,7 +835,7 @@ void main(){
       }
       vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):vec3(0.,-1.,0.);
       // mirror panels with dark seams: 2 m in the hall, 3.5 m in the pit, so you can read the height
-      float pnl=rg==1?2.:3.5;vec2 uvp=hk<=2?vec2(al,p.y):hk<=4?vec2(sd,p.y):vec2(al,sd);
+      float pnl=rg==1||rg==3?2.:3.5;vec2 uvp=hk<=2?vec2(al,p.y):hk<=4?vec2(sd,p.y):vec2(al,sd);
       vec2 g=abs(fract(uvp/pnl+0.5)-0.5)*pnl;
       if(min(g.x,g.y)<uFrame*0.6){col+=thr*shade(p,n,vec3(0.06,0.05,0.045),rd,0.3);break;}
       thr*=mirrorRi(dot(-rd,n),rg==2?0.12:1.);rd=reflect(rd,n);ro=p+n*1e-4;
@@ -789,6 +871,12 @@ void main(){
         if(abs(sd)<uHW*uDoor&&p.y<HH){rg=1;ro=p+rd*2e-3;continue;}
         float sw=uFrame*0.6;
         if(p.y<HH+sw&&(abs(abs(sd)-uHW*uDoor)<sw||abs(abs(sd)-uHW)<sw||(abs(p.y-HH)<sw&&abs(sd)<uHW))){col+=thr*shade(p,n,vec3(0.09,0.075,0.06),rd,0.4);break;}
+      }
+      if(uMode==0&&wi==uDW2){
+        float sd=dot(p.xz,vec2(-uE2.y,uE2.x));
+        if(abs(sd)<uHW*uDoor2&&p.y<HH){rg=3;ro=p+rd*2e-3;continue;}
+        float sw=uFrame*0.6;
+        if(p.y<HH+sw&&(abs(abs(sd)-uHW*uDoor2)<sw||abs(abs(sd)-uHW)<sw||(abs(p.y-HH)<sw&&abs(sd)<uHW))){col+=thr*shade(p,n,vec3(0.09,0.075,0.06),rd,0.4);break;}
       }
       if(uMode==2){
         if(uWallKind==1){
@@ -852,14 +940,30 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
-const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false};
+const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false};
 // the door in the octagon: the wall straight ahead of where you start. door.v slides 0 (shut) to 1 (open)
 const door={v:0},HALL={HH:2.8,HL:14,PW:10,LEDGE:2.6};
+// the second door, across the room from the first: a 10 m hall to the Feeding Room (22 m deep, 18 m wide), walled with
+// stacks of sets, with four towers of them on the floor. Its frame: al along the hall from the room's centre, sd across.
+const door2={v:0},FEED={HL:10,FD:22,FW:9},TOWERS=[[7.3,-4.6],[7.3,4.6],[14.7,-4.6],[14.7,4.6]];
+const doorWall2=()=>(doorWall()+Math.round(P.sides/2))%P.sides;
+const doorE2=()=>{const ph=2*Math.PI*doorWall2()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
+// keep a point (x, z with margin m) inside the second hall or the Feeding Room, in that frame
+function feedClamp(al,sd,m){
+  const A=P.width/2,a0=A+FEED.HL,hw=doorHW()-m;
+  if(al<=a0+0.3)return [al,Math.max(-hw,Math.min(hw,sd))];
+  const mm=0.75+m;al=Math.min(al,a0+FEED.FD-mm);sd=Math.max(-(FEED.FW-mm),Math.min(FEED.FW-mm,sd));
+  if(al<a0+mm&&Math.abs(sd)>hw)al=a0+mm;
+  for(const [tx,tz] of TOWERS){const lx=al-a0-tx,lz=sd-tz,r=1.62+m;
+    if(Math.abs(lx)<r&&Math.abs(lz)<r){if(r-Math.abs(lx)<r-Math.abs(lz))al=a0+tx+(lx<0?-r:r);else sd=tz+(lz<0?-r:r);}}
+  return [al,sd];
+}
 const doorWall=()=>Math.round(3*P.sides/4)%P.sides;
 const doorE=()=>{const ph=2*Math.PI*doorWall()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
 const doorHW=()=>Math.min(1.2,(P.width/2)*Math.tan(Math.PI/P.sides)*0.85);
 // where a point is: 0 room, 1 hall, 2 pit (with its distance along the hall and sideways)
 function whereIs(x,z){const [ex,ez]=doorE(),al=x*ex+z*ez,sd=-x*ez+z*ex,A=(P.width/2);
+  if(P.room==='oct'){const [fx,fz]=doorE2(),a2=x*fx+z*fz;if(a2>A)return {al:a2,sd:-x*fz+z*fx,rg:a2<=A+FEED.HL?3:4};}   // second hall, Feeding Room
   return {al,sd,rg:P.room!=='oct'||al<=A?0:al<=A+HALL.HL?1:2};}
 const SL=[
   ['width','Room width across flats',2.5,20,0.1,v=>v.toFixed(1)+' m','oct'],
@@ -1142,6 +1246,11 @@ function collide(){
       const m=hw-0.42;sd=Math.max(-m,Math.min(m,sd));if(!pass)al=Math.max(al,A0+0.45);if(xrSession)al=Math.min(al,A0+HALL.HL+HALL.LEDGE-0.45);
       if(al>A0-0.55){cam.x=al*ex-sd*ez;cam.z=al*ez+sd*ex;return;}
     }
+    // the second door's hall and the Feeding Room
+    {const pass2=door2.v>0.9,[fx,fz]=doorE2();let a2=cam.x*fx+cam.z*fz,s2=-cam.x*fz+cam.z*fx;
+     if(a2>A0+FEED.HL||(a2>A0-0.55&&Math.abs(s2)<hw&&(pass2||a2>A0))){
+       if(!pass2&&a2<=A0+FEED.HL)a2=Math.max(a2,A0+0.45);
+       [a2,s2]=feedClamp(a2,s2,0.42);cam.x=a2*fx-s2*fz;cam.z=a2*fz+s2*fx;return;}}
   }
   const A=apo()-0.55;
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=cam.x*dx+cam.z*dz;if(s>A){cam.x-=dx*(s-A);cam.z-=dz*(s-A);}}
@@ -1485,7 +1594,7 @@ function frame(now){
     if(n<MAXN()){draw(1/(n+1));n++;}
     $('spp').textContent=n>=MAXN()?`${n} samples · settled`:`${n} samples`;
   }
-  netAfterDraw(now);botAfterDraw(now);
+  netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);
   requestAnimationFrame(frame);
 }
 function draw(blend,xr){
@@ -1508,6 +1617,8 @@ function draw(blend,xr){
       if(P.room==='ball')return Math.hypot(v[0],v[1]-P.ballD/4,v[2])<R-0.3;
       const w=whereIs(v[0],v[2]);
       if(w.rg===1)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door.v>0.9);
+      if(w.rg===3)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door2.v>0.9);
+      if(w.rg===4){const c=feedClamp(w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<6;}
       if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>(me.dy<0?-PIT_DEPTH:0.2)&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2&&w.al>apo()+HALL.HL+(v[1]<0?0.2:-9);
       if(v[1]>P.height-0.2)return false;
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
@@ -1521,7 +1632,8 @@ function draw(blend,xr){
   if(!xr&&me.dy<0&&P.view!=='orbit')eye=[eye[0],eye[1]+me.dy,eye[2]];
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   {const w=whereIs(eye[0],eye[2]),de=doorE();gl.uniform1i(U.uRg0,w.rg);gl.uniform1f(U.uDoor,P.room==='oct'?door.v:0);gl.uniform1f(U.uHW,doorHW());
-   gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());gl.uniform1f(U.uSkyOn,skyOn?1:0);gl.uniform1f(U.uSkyT,performance.now()/1000);
+   gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());
+   {const d2=doorE2();gl.uniform1f(U.uDoor2,P.room==='oct'?door2.v:0);gl.uniform2f(U.uE2,d2[0],d2[1]);gl.uniform1i(U.uDW2,doorWall2());feedBind(U);}gl.uniform1f(U.uSkyOn,skyOn?1:0);gl.uniform1f(U.uSkyT,performance.now()/1000);
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,skyTex);gl.uniform1i(U.uSky,4);gl.activeTexture(gl.TEXTURE0);}
   gl.uniform1i(U.uWallKind,P.walls==='panel'?1:0);
   gl.uniform3fv(U.uF,f);gl.uniform3fv(U.uR,r);gl.uniform3fv(U.uU,u);
@@ -1635,7 +1747,7 @@ syncCart();
 // ---------------- online: a relay passes positions, chat and call setup; pictures and voices go browser to browser ----------------
 const RELAY=(()=>{const q=new URLSearchParams(location.search).get('relay');return q&&/^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)?q:'wss://funhaus-relay.samuelling.workers.dev';})();
 const onSite=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
-const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc','door'];
+const CFG=['room','walls','sides','width','height','ballD','tile','center','mf','mc','door','door2'];
 const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
 let ws=null,myId=null,roomCode=null,online=false,leaving=false,retries=0,retryT=0;
 let lastSent=null,lastSendT=0,cfgStr='',cfgT=0,cartStr='',talkStream=null,talkWanted=false,outC=null,outCtx=null,outTrack=null,lastOut=0,lastAtlas=0;
@@ -2054,6 +2166,8 @@ function orth(b){b.X=v3.n(b.X);b.Y=v3.n(v3.sub(b.Y,v3.k(b.X,v3.dot(b.X,b.Y))));}
 function clampXZ(x,z,m,free){
   if(P.room==='ball'){const R=P.ballD/2*0.86-m,d=Math.hypot(x,z);return d>R?[x*R/d,z*R/d]:[x,z];}
   const w=whereIs(x,z),A=P.width/2;
+  {const [fx,fz]=doorE2(),a2=x*fx+z*fz,s2=-x*fz+z*fx;
+   if(P.room==='oct'&&(a2>A||(a2>A-m&&Math.abs(s2)<doorHW()&&door2.v>0.9))){const [a,s]=feedClamp(a2,s2,m);return [a*fx-s*fz,a*fz+s*fx];}}
   if(w.rg>0||(w.al>A-m&&Math.abs(w.sd)<doorHW()&&door.v>0.9)){const [ex,ez]=doorE(),hw=doorHW()-m;
     if(free&&w.al>A+HALL.HL)return [x,z];              // the ledge has no rail
     const sd=Math.max(-hw,Math.min(hw,w.sd)),al=Math.min(w.al,A+HALL.HL+HALL.LEDGE-m);return [al*ex-sd*ez,al*ez+sd*ex];}
@@ -2181,15 +2295,20 @@ $('standbtn').addEventListener('click',standUp);
 // shut it again; it works from either side. Whoever opens it opens it for the whole room.
 function tryDoor(){
   if(P.room!=='oct'||me.state!=='up'||P.av==='pillar')return;
-  const w=whereIs(cam.x,cam.z),[ex,ez]=doorE(),face=Math.sin(cam.yaw)*ex-Math.cos(cam.yaw)*ez,A=apo();
-  if(Math.abs(w.sd)>doorHW()+0.3)return;
-  const fromRoom=w.al<=A&&A-w.al<1.45&&face>0.55,fromHall=w.al>A&&w.al-A<1.45&&face<-0.55;
-  if(!fromRoom&&!fromHall)return;
-  P.door=!P.door;doorSound(P.door);dirty=true;
-  if(bot.on)botEvent(P.door?'[They punched the mirror door open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[They punched the mirror door shut.]',true);
+  for(const which of [1,2]){
+    const [ex,ez]=which===1?doorE():doorE2(),al=cam.x*ex+cam.z*ez,sd=-cam.x*ez+cam.z*ex,face=Math.sin(cam.yaw)*ex-Math.cos(cam.yaw)*ez,A=apo();
+    if(Math.abs(sd)>doorHW()+0.3)continue;
+    const fromRoom=al<=A&&A-al<1.45&&face>0.55,fromHall=al>A&&al-A<1.45&&face<-0.55;
+    if(!fromRoom&&!fromHall)continue;
+    if(which===1){P.door=!P.door;doorSound(P.door,1);
+      if(bot.on)botEvent(P.door?'[They punched the mirror door open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[They punched the mirror door shut.]',true);}
+    else{P.door2=!P.door2;doorSound(P.door2,2);
+      if(bot.on)botEvent(P.door2?'[They punched open the other mirror door: a hallway leads to the Feeding Room, a huge hall walled floor to ceiling with stacked TVs, half showing live webcams from around the world and half showing them.]':'[They punched the Feeding Room door shut.]',true);}
+    dirty=true;return;
+  }
 }
-function doorSound(open){
-  if(!actx||!soundOn)return;const [ex,ez]=doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
+function doorSound(open,which){
+  if(!actx||!soundOn)return;const [ex,ez]=which===2?doorE2():doorE(),A=apo(),t=actx.currentTime,sr=actx.sampleRate,len=1.7*sr|0,b=actx.createBuffer(1,len,sr),d=b.getChannelData(0);
   // a heavy panel rumbling along its track, then the thud of the stop
   let lp=0;for(let i=0;i<len;i++){const s=i/sr;lp+=(Math.random()*2-1-lp)*0.02;const env=Math.min(1,s*6)*(s<1.5?1:Math.exp(-(s-1.5)*30));
     d[i]=lp*env*2.2*(1+0.3*Math.sin(2*Math.PI*7*s))+(s>1.5?Math.sin(2*Math.PI*48*s)*Math.exp(-(s-1.5)*14)*0.6:0);}
@@ -2200,12 +2319,214 @@ function doorSound(open){
 function doorTick(dt){
   const tgt=P.room==='oct'&&P.door?1:0;
   if(door.v!==tgt){const s=dt/1.5;door.v=tgt>door.v?Math.min(tgt,door.v+s):Math.max(tgt,door.v-s);dirty=true;}
+  const tgt2=P.room==='oct'&&P.door2?1:0;
+  if(door2.v!==tgt2){const s=dt/1.5;door2.v=tgt2>door2.v?Math.min(tgt2,door2.v+s):Math.max(tgt2,door2.v-s);dirty=true;}
   if(door.v>0&&!mc&&!mcFail)loadClouds();
-  // a nudge for anyone standing at the shut door
-  const w=whereIs(cam.x,cam.z),A=apo(),near=P.room==='oct'&&!P.door&&Math.abs(w.sd)<doorHW()+0.3&&Math.abs(w.al-A)<1.6&&me.state==='up'&&P.av!=='pillar';
+  if(door2.v>0)feedStart();
+  // a nudge for anyone standing at a shut door
+  const A=apo(),[ex,ez]=doorE(),[fx,fz]=doorE2(),ok=P.room==='oct'&&me.state==='up'&&P.av!=='pillar';
+  const at=(x,z)=>Math.abs(-cam.x*z+cam.z*x)<doorHW()+0.3&&Math.abs(cam.x*x+cam.z*z-A)<1.6;
+  const near=ok&&((!P.door&&at(ex,ez))||(!P.door2&&at(fx,fz)));
   if(near!==doorHint){doorHint=near;$('hint').textContent=near?'This mirror is a door: punch it with both fists at once (Q and E together)':hintText;}
 }
 let doorHint=false;const hintText=$('hint').textContent;
+
+// ---------------- the Feeding Room ----------------
+// Live webcams from YouTube (24/7 public streams: wildlife, cities, beaches, airports, trains, the ISS...) and your own
+// picture fill the sets. The ray tracer draws every set; a live set shows its stream's still (a thumbnail, refreshed when
+// you come back), and the sets nearest you get a real YouTube player laid over the glass in perspective. Those don't
+// reflect: YouTube doesn't let a page read its pixels. Players are muted and only exist while you're in there.
+const FEEDS={"ch":["UC-0uK90U1sH5A_2dHYVVm5Q","UC-2KSeUU5SMCX6XLRD-AEvw","UC-7HltbT53Gc1qD4Rfous_Q","UC-8U3VCeOEqdPJd2D77RqKw","UC-CrxJnHPaM4tm2haTibUZA","UC-KS6AGW3J43aFF-KOQ6VAw","UC-bPJdfIq5zqIP_PQ7rUJaA","UC-vJL_7pXhCgpt4KjHsWCPg","UC-whuqv4HIi1O9hh9CHpPJg","UC-ywdvCNkkYdoIsKWLHCvog","UC04KebJjRJz9Fo5-SF9VfeA","UC0ZZNq6f8khQvqBSnNFQV4g","UC0djAWwMXP22wzocdJR9dWw","UC10XCSBqfbsm_5p5093RFlQ","UC15QFO-cdISk-4Sn5CPd78g","UC1C9wcqMqP7QOmYLSqDJRLw","UC1HDQ1Q5nVHYF8e7dL4E-pw","UC1Rp_0bp86QEUt9TlMN5tlQ","UC1kDVgEX2DsE295Bkum_K9Q","UC1pNuMoaI-VHMUpaWD0wAMA","UC1rns9F-g8PDChqPc17U-Xw","UC1zpFX74WEG2b7xa7fD22kw","UC28IT4ghbKO988OzkIfRCbw","UC2C-KZMT81_-FlFMoMu9rvA","UC33OGvU5mkzc1MV14iY7Ppw","UC3NvXJeIa_dBZ2ygCKrfCCQ","UC3eg-I1rE3_SIo2gJhV4Bhg","UC4-aIBtpNAPqEcMhAyFN6iQ","UC41lTeDc5XoWjVVfyZW7shA","UC4BM1oZhL6hnMp13bws6-sg","UC4hL_YP9833K19Mh-ELfrsA","UC4i3-yfVazfuqwoz71T79Sw","UC51tfMdZhBpyEUP_uWOC-ZA","UC5RV1g0fRYXfrt75hqvohKw","UC5UwWocd9b4F-GdEyJ4SKxA","UC5VvzLNELVAwuPiMWsr2cvQ","UC5XztD8QaQwqkrBb-RyGvbQ","UC5bPx5f_XljnDBEC5J-Gt7w","UC5lNakfSdpqXCW214H5sBgQ","UC5oMexvQVrM4qNNVFK7M7Yw","UC6AlfoRUeH4B1an_R5YSSTw","UC6B91hbZkdiDjWdu00QCcew","UC6OWqjtFTsdtHAAuGWv1kPw","UC6YuojLzzdEMjbFiMHyecug","UC6jFBSuK5G7PuFItq0yDMLA","UC6q_hfBThkGdmQ5Vb4kWjWA","UC6qrG3W8SMK0jior2olka3g","UC6ut-iMQD37vWRHzlqJKuEg","UC761jpKmXhe9QMLmZQXb8rA","UC7SuJuqGTzT1s0R5gtNum2w","UC7wafFu5c8AO0YF5U7R7xFA","UC83RKJs4eKHVE9v0YUyqzgg","UC88QpAaX8sdqm1fWYSjzbSQ","UC8NnosPOvXnm0O1u5YnLQiw","UC8XYuAeP8-tigZF88tUcocg","UC8cnCaq-MquhsebMer9A9rQ","UC8gbWbcNNyb5-NIXvFklkOA","UC8pWwNkJhWfn6dwZB6xdbLQ","UC9X6gGKDv2yhMoofoeS7-Gg","UC9diDJiKGl6K0TuugYZxNkQ","UC9fBZU3d7ZpFtySzQY19aCQ","UC9gSu3OwkMdqRKYZqnmy5xw","UC9xLSF0SZDbVa70iTpghQBw","UCAFBJaT827FVkNEmEPxEgTw","UCAupQASEG4kt6oXHe0Xwd9Q","UCB0cYxZwgtm_H6ymWZIbn-Q","UCB5dnI2d42_ZEVBpWOMFI7w","UCB9ASUAu2nVcpaddGr1TYrg","UCBXduOgzXNkr2fUHjsDYdSw","UCBmkr5NGAq1Kpg8dKkvC_5A","UCCBtzQdyjuJci9uqDF3lpZQ","UCCIcaQjelirUbJ1TXdjj3Mg","UCDCh_co9bI5yMjTsLeHYAVA","UCDDd_7qKvp35LC_Pps6NQSg","UCDmvEp5Rtjw817rMw_Z-S1A","UCE3VoxyYmyQCReOXk2ogsVg","UCEJ3VXhzw2ykC34059F_-cw","UCEMhczv_dO9laSO9_oXQ6rw","UCEN8Phmf9eHMShtcX6nAzEg","UCEXvdXUmuKvShc6YplfXMHg","UCEpDjqeFIGTqHwk-uULx72Q","UCFhU7Lbuw17jcBgwtkvznRA","UCFpMQpbqx2CVYpH-BFk5Q2A","UCG-Icsd_kbKnt9QraydFQPQ","UCG8-xn6zUbEqmqlnsvrD33Q","UCGCZAYq5Xxojl_tSXcVJhiQ","UCGCndz0n0NHmLHfd64FRjIA","UCGMCIiOelr1UlVNxFXibrgQ","UCGOxU-8iNOeoG3a337shXoA","UCGfre1YJATN850wNq-jzgEw","UCGjGRtsWqkviebAvQlcC5Cg","UCGtdI1KTGu-p1g1fOaMS7nQ","UCGxvM5vXIXTrFVXnHG08ZhQ","UCIT-IOCLUnhSvr4U79C2-cA","UCIjSUWHWp6KohfnR5OQTXnQ","UCJId-kbfsO5K4kU9cKE_TqA","UCJefXtw4TX35_4Nt-HJcINw","UCJeo7rxqzDHRYyYqfm-tOZg","UCKDM9GYy91kKpNOGZVS0ZFg","UCKrTMnwCN8B0DzFnBH3ViXw","UCLA_DiR1FfKNvjuUpBHmylQ","UCLav_kTu9PmAEChvGyrPbhQ","UCM1g8qby6VHVZTijsIkjH9g","UCMMBk7t5_yJ03OWwHdGTWOw","UCMWAvusUV2eeVVHZDKiMKrw","UCMfjW-9aZnsR-Rq-Ngo4CpQ","UCMpn1qLudF-zb4M4bqxLIbw","UCMqPAPfBGsDMs2UiD-5Tbbg","UCMtmjdcTIEvVkhQbSlBKJ-A","UCMv1mrz-j0iTVmHCFzMkZ_g","UCMwJH25UoaHPM4OAoMRDdjQ","UCNWXkj9xILCTHfn7dwbdkgg","UCNtk27lhMLvrwXc2n-rRgUg","UCNyP8dBvXyHFKI_NxNWgBSg","UCOIkT9bq-1N2BvrsBjhNlag","UCPREJLFvWTbUxUP0eTNayTw","UCPSSgJVH-ppHUfmdHXm55rQ","UCPresk6FCncOSvqZIq3iLgA","UCQI1rdPytw4jDAjwqXVSgfA","UCQYD2m67h_Y85VD6t3LHcsQ","UCQc7Ol2itgbnMXPjZmPdRRQ","UCQqj8-7smBiO6mLjdrQ3-xw","UCQv8IYkfj8RAPDHGHivaQIA","UCQzM096td79raMzmwsMRGqg","UCRAcDPcYAOdafFeAD80kwjA","UCRPhYF9rd5ov7DNKj99MNIg","UCRRccDqr0n4AwW1BJANi4jw","UCRZMs9s1P6o0b1nGibmtkJA","UCRjMuOBDCfSsCNIe2p0_tdg","UCRuyAVeVd7oUwh0LWmxxBBQ","UCSaosepXoz855RLvlrbjyyQ","UCSeWo5mrOJA0V2p0X-en5tw","UCSjRGhWviP1BLiWeXEOOTgA","UCSyg9cb3Iq-NtlbxqNB9wGw","UCTBOwDQ7rUuFj4MUzwxOuRQ","UCTLF36lXVM7uiR-VolWHv0Q","UCTo3CT2GLwJ8_hxFuhoXAXA","UCUK_FVvLqWdWFFjaqGkQYuA","UCUkUYwxBPVcWKUQSQLldbqA","UCUkUjr4syovc3NbLWtuVfYw","UCUtGnX65osNPQ98Y3-SSgpg","UCUyHh9bRlaPmQPuZ8B4Mt8A","UCV6DmwkZvzxiDuVn1lsNRoA","UCV95t9tjZ1Dx4kOcC-XUyCQ","UCVJAErIevcZynI9zgaq5bgg","UCVM61XLFJR7HfcKZ0HhoMgQ","UCVPMAdvP_2BvrBr3JnB1gPw","UCVcXIDytvkhJibfTwqwwzNQ","UCVnSkPCEAphd-WOIcN7bXiw","UCVtTjaaajzCaWsMxHBmTIsA","UCWe6K8h_5sXGCnzvt-exu8Q","UCWh93l9snW90iP2ybPHikAg","UCWl9BI3rn0-YVCuWS_g2FUw","UCWnud9RdFRc8VXmVkHQrFxg","UCXFsZ8ehn7Mr12fGhEhc1aw","UCXY7E6QRZ1o3n3zHCSr2kEg","UCXrpeTQr5eRrq-GwcxNMKDw","UCXsq3UMxZfFSnlVDvBlFltA","UCY1jnkFfzv09-Eg9OehwJJw","UCYDCnc3YBEqxfuhvQ4rxqSA","UCYIDC8uaWwWoYTgrSWP-_GA","UCYP2o52KVpbcd8Y23moa2KA","UCYUbNjkuE4lsr2v1Id2O1oA","UCYwDsHiV2NClULcVRuoRuoQ","UCZ2OZ8-Sdu-SC8-GgqmSVdA","UCZGzBEPt4uJa903WP4zC-0Q","UCZKbDgZzciyMOxeQMn1C4qg","UCZXZQxS3d6NpR-eH_gdDwYA","UCZiCPccfD2LhOznNHoqrbIQ","UCZss13TJZLtZ0ones3HpYMQ","UC_JkC_sNaRfTrbRw9_b2QoA","UC_QWzmg59OKAEmm2Af3iCDQ","UC_pPFW2jn1pUT1O5D1m3brg","UC_uoRuoMCFudYHHg9SlWbQw","UCaC0jy_4ICZAkG-v596FfHg","UCaG0IHN1RMOZ4-U3wDXAkwA","UCaaSp7JYkACHR-Sr-p3OHeQ","UCaxxRyMskvvbpQMo-VJpNhw","UCbJ-1yM55NHrR1GS9hhPuvg","UCbzl-qtfTKY9QNgtnqmuyBw","UCcCXppxPeV4-xBKIwZXCQMQ","UCcGI_kXwKl_QhyW9jK_8gIA","UCcLb3AIOPBnXxY7qFqHS2NQ","UCckNylOqeMamgtEpna8Osuw","UCd7gPpNwOFPTMU2GXrkeD9g","UCdMUgj9aXg5rBjw3ep8R7Pg","UCdjfOjtgn3WNP7vdE-fJndw","UCdmPhiIJ-s7MJG2WtM7nbUw","UCeDnpWZapyw4rwORykzLbFg","UCeGyo_v1ppwH-e77CVqLSJg","UCeL2LSl91k2VccR7XEh5IKg","UCeXH8GZyV3sVqAr45AvupOA","UCefcZWd7iNbBwydSPCOlOTw","UCegzBUd6-PYoO_v7gjJgufg","UCetYFjkhf7S7LwiuJxeC28g","UCfC0RcYzDQcFtHrce2mpvbA","UCfGR-qjLY3WCk8JSMYba3Gw","UCfGg4QKTWmRGaV6iIUFofTA","UCfNWUHvOsckqB-h6OMZBUMg","UCfS5_X4LiZJV5vq6z7itypA","UCfSCCk0RpoEM3b0-z2Ndg8A","UCfWp_3vSHtwPOqNYTmQp8Ow","UCfYht112Gzf8w1xcDaMSamw","UCfn4vrrgKXCCg3rxxLRGOvg","UCgPDwePWls1uuZx0109bWzg","UCgiQ4oGeVKCKOCNzGnpkiIw","UCgkWHpIvLG23cF79fmVnsqA","UChnIgJ8_PDy0AwV84XP9HTA","UCi10dXWs-pdQ9aIbtH5vAWA","UCiGOIXjFqy5_mUNxQNOMfHw","UCiKd90Y9P2dH3QR_AecBYaA","UCiW5HaKJU6kwrs3G_LG0Geg","UCijrngTzgjHdgeAQfJxNKqA","UCj-Xm8j6WBgKY8OG7s9r2vQ","UCjFOQEQim_JbQt7pjSZ_FzA","UCjT8M8obAxha1gSyAxLSaqw","UCjYIMaXG8IO8t4_0dvMFKNA","UCjbR87d5cOpRcPU13fAmPMQ","UCjgiKi29C--6aW3pgn0l5JA","UCjoh14O-eyoL2unZmfZ3Lig","UCjsinVxslvRLtiZy2Exgmmw","UCk2m6Wfr7b4_6oUl0FwkUDA","UCkK0LVEYbscEptzBKFrgcrQ","UCkOLrqyL8qELAO96dSB1mOg","UCkXtehPDl-J9bMNUnWdwxUA","UCkhlaVQyak5ltcvWKHUX6xQ","UCkvW_7kp9LJrztmgA4q4bJQ","UCkwi3H7xoYTJKycMI9YAn0w","UCl-QNzkm3zAmoCqedCL1EPQ","UClB2FZ7Qvwq0Ons_6jN1lAQ","UClONWXOnZqm8lPKTNqvi2og","UClcrEBzk8rQWpLhbBu1RLqQ","UCmEC5XS9Ol-6jqBaKpzqehQ","UCmNzcktAazbptWVqhOFH88g","UCmYyJaUxYiF5IbLx-0jFXHQ","UCn9fmcHV7MX0ubagG6N9TBQ","UCnM5iMGiKsZg-iOlIO2ZkdQ","UCngm53mdAx6pxO0WAXZRroA","UCntuVbxEMepzIVIBwZkjx0g","UCnwqiS2leKOMDiKP6v-6rMw","UCoA1QcioL4aGra1fPQ6wlGg","UCoQBJMzcwmXrRSHBFAlTsIw","UCoX6OHh96jqaTFtSp4vqbIg","UCob_chLKvtrcg8KE-KpQiig","UColsEXIDErNkCQ2ooDFUwig","UCos7NZG5vxtRGtuAJeweKag","UCou65n58xvgd6BBkrbluObQ","UCox5yCEEjk4iYbhLgyj90EQ","UCpIH0gOgbUO-WYoZYp2trew","UCpLLHFUEHb89Luv-Gj6ZMgA","UCpb8WxAsZPIwaAsNbbKLzmg","UCpk2ftN35L3xfoV2S5xLN2A","UCqMKJRBR8K3tfxY1a0IUm4g","UCqe60JM1CjuQkyuqq2k3D1w","UCqzKLAP6vM4t4zn2ZOtMPIw","UCrNicqyCSAUuxSzUi6VChvw","UCrlqY1M1yxakXvK9iBIiz-A","UCrtIIVfi-5tMlVXdMDzOMUA","UCs2L76H8lN82uA0tsihLy9Q","UCsFgbVuhRrPV5FqyN7kOD8g","UCspnu6n44ydqafj6nFIw5hw","UCsqb_tTzpWSOYgcoTlLiZRg","UCtEgLf0_j1vJLz0aNEdO2SQ","UCtMr9ZgraacKwDyBhA_FbqQ","UCtNU9KHJgefhdU5N0mFUU8g","UCtllXAWa3EcfcsL5tvpqGSw","UCtzYRypg21-R2suTVCetlbg","UCu7wLdfmGoJ6vI0aILlv_uQ","UCuL60_Ko4m9xCaa4QDNgJrw","UCuTPSnZrhQgJ-co7E2cLMLA","UCuoNAKa3P0QR1Lw9QdpmoVg","UCuwI7in4lmCth1zb0sewo_A","UCv9D0xATZ18lnDzhWVEtnIA","UCvB8asb1Wbc-Mur7oIZ3TxA","UCw6d8RgdOoajiWQOO0Ibpvg","UCwYQ0fEcfhpVdmzVF2jr2gA","UCwZhshj6VacA9YoAFY9Y3MA","UCx7zzwIrKhGT3ybapASPXAQ","UCx8KaDsE0B4HsQdNBCsvyaA","UCy8rlPU5XOFxn2nk5VUpaeA","UCzkaQrI9-nSv373EvK5p0SQ","UCznXKvxj3U1dEQDprXBmlQA"],"v":[["EO_1LWqsCNE",193],["huYIgYbYQgM",40],["Wmk_-Y0_OVM",229],["0C6Y50a5QXM",2],["VGnFLdQW39A",94],["nviU2HYj-Jc",106],["ChrgcfLhBTU",87],["5l07J-BrT5w",9],["JkkMj6V2IJg",165],["wPCrbAjyl6U",49],["uY29Vmpptn4",207],["fYzlgOXdocs",142],["Thtj8Ht7Z_c",188],["eQ_foBERmzA",236],["hm9iAviOZ20",31],["3nyPER2kzqk",46],["JtRWAKUmd2U",268],["a1mcaV3Sf9U",106],["5uZa3-RMFos",101],["_BMi3usEwi8",188],["BsZEOvS3qTM",118],["UANvTm4J18M",152],["LmDlOYJEWCw",199],["XELu3xr35aY",178],["y-kJZZvi8Gg",259],["UjxYsFKPJ9Q",250],["F0GOOP82094",125],["XsOU8JnEpNM",270],["qpukdDslCjk",270],["dD5BV_lH-0w",250],["5e4lsEe4Vew",1],["-uooI2satIQ",33],["x10vL6_47Dw",167],["98jOtUeM3m8",96],["HHp4rjhJsWI",98],["DHUnz4dyb54",1],["dF6frKSZZU8",118],["ydYDqZQpim8",58],["y9t1g8Ike6g",278],["cQH3pGhoh3s",166],["HfgIFGbdGJ0",129],["1aPhtRjjzb0",249],["BBlaNNmUJy8",56],["CIPBt0oNWrA",268],["Gc-X88mu_uI",50],["X7qPLu9hmrg",0],["_wnjeiATFk4",47],["4709oG-C67w",132],["lPeE346-0N8",184],["WtoxxHADnGk",167],["zMCea32gpmg",46],["b6-zNf3BGy0",268],["wTVDrtShk7Y",167],["ZxCeWQ3Lcig",46],["xqdukYhcGEU",46],["OOT6YlOYgaU",1],["cmkAbDUEoyA",149],["KSbM3x3aJmI",37],["ZmniSmZfcR4",186],["YQN2Z9Y0Qos",137],["4BrvMGznLTo",74],["wVNt3l657X0",139],["UemFRPrl1hk",234],["bbjwotvAvDM",22],["loHbMM9JfCs",128],["V_I168MM-ik",4],["_Zqi24i0fl4",217],["p4C2WL9Nq9o",116],["2_PDaUJbfuI",46],["tErYxn2UM5Y",46],["WkjZg22TBfQ",273],["p6BkVMAQjeI",128],["rdeoEeJ00xA",88],["0IgjqQzibqE",254],["L6wO1-U2RTY",44],["6tq8S2pp8PQ",46],["lxaM_gmYz_o",73],["gDcfh-Wm0xE",155],["GYEdeLtxz6c",231],["lcVm-Izrpa0",5],["injKQarU6BU",157],["mrUciA_XZxA",260],["tuj4OvU6UZI",260],["xA7txncoo6o",188],["XHPX3vqxkCE",128],["HPS48TMmNag",280],["w3LjpFhySTg",236],["qgQZF8leh0U",56],["m1R-LmvVt30",3],["iaBfYxbmwXA",52],["iHJbTrQSZys",84],["Mn3vY8bordE",220],["Qoe4x5Z7P08",56],["SBElcRmgVjw",280],["xCLTpcx9aO8",227],["9mg9PoFEX2U",179],["VsuSbXPN93o",273],["sp-FHZY95QM",214],["nd_ildQK6wc",200],["zL68biE6wAs",236],["FoAvYeGRjU4",89],["5-ClAzUV2UA",89],["tEtg5Kg3voQ",236],["36MiI7NltHk",280],["1VBPxAkaNDU",236],["n_GpVsz4nHU",236],["NqOmHpwMUxs",228],["Hs1bzxJe-oc",185],["pr2p_uvmXh8",275],["l7b5RFAkKhY",257],["fVa6-zCBR7A",236],["wVWLrwqsq3c",69],["P9gFih_9T6k",128],["OKQEMp2555A",175],["tj4knR4r1UU",175],["Zi9fTj0fmUw",75],["fO9e9jnhYK8",226],["s-bNqv5Wvv4",81],["QWGYS9IOqYc",236],["gdrNUUf-cQw",270],["HSYxKV7NWKM",137],["1NnJYU17ulc",100],["4QJEibrt9B8",194],["1zcIUk66HX4",133],["-7rurBIgjgw",100],["SUXPnIEpbn4",262],["QrUisSNNwrA",194],["2IYnyd_BNX4",38],["3jxKALEmiqA",86],["abbR-Ttd-cA",236],["Fz6sl9YJZE0",1],["AWJi0LgyA28",236],["XZpqN0i2Eog",235],["dkFYrv1NFPg",122],["2PYRm4vIwN0",75],["TAkk2B9GOmc",76],["WuNSPeG_PyM",223],["sJl7PsdHxWM",181],["8HH2W3Stx6o",13],["X-ir2KfXMX0",114],["fFl0qD108sk",181],["n4I0d44oBEs",247],["5IytLMM7lj4",45],["FNtr2igI7e8",7],["bXrtnpWOnww",181],["iZRbml7fnXI",181],["axx-xuvCPOE",230],["DUYxkExcCaU",130],["IO5yMt1itHQ",109],["IBfyj37lnsU",264],["2IQmpCXbOmM",181],["KzsNnyN8D_Q",247],["iIUCaiiMmNs",159],["V7_orOtu-oo",181],["1CLcnPHq7sA",23],["67BCsiW-1Io",257],["q2Dxx5704fQ",38],["qoago0J9Iao",81],["I3sa2kiEpkA",194],["4XYbh4Pegzw",114],["9SLt3AT0rXk",114],["FHYqepozgiQ",114],["-IqCofAp-yI",114],["f-iNvCTTZo0",3],["HpgnXXHsmfE",182],["DcbDohUnv6c",95],["laKzBnfVIsQ",95],["rgbz-vJsaGg",150],["AspLvGaVG-4",150],["fWCn2TOopUM",56],["LhNpn9L5ndM",114],["F0c2NAXxOQE",6],["nO81bQFql7M",114],["fIMbMz2P7Bs",114],["WMSiw_Hyac8",114],["L6eG4ahJc_Q",114],["mexGMd6-8ik",95],["2blgPhEGUy0",114],["EKohXgHGCj8",114],["LMUz_1hJOiM",43],["du6ddRbbzQs",59],["BDb_sSL-K5k",114],["NLwP87nbHvs",267],["7xdHH9KMSVk",114],["x_Y1xuEKo-8",131],["uM-oftYVFGA",173],["aanmce5KMZI",158],["1F1kMNaFTGo",56],["uZ24vqOWEkQ",25],["V9Vy0pEMeGk",245],["KHNgcx8AMQ0",114],["LwihxyJ4V20",16],["NP-bvAcswIM",114],["NvDIicBR1s4",62],["8HOmVCLZszY",38],["vF4ZdG-_6FE",114],["h-DHomUxU80",213],["nyuuLEd8tYo",253],["4sQQk4GcV8E",38],["ssuM6NJQ2no",114],["w3Yr8Z2GDHY",248],["gx7oBCCjpiU",216],["Vz_BJ5NJOM0",183],["vyWAzJAWv4w",197],["gB2fWpBXbBw",138],["RjXOWYVMqA0",113],["2UJDLWcSADk",183],["ZC7HiaMkmlU",43],["h1oeDxnOebM",20],["HggWKlZv9yk",191],["gXKuUyKt8mc",191],["IOhIO_mF4Cc",175],["ccTVAhJU5lg",8],["qkSvU9j4kqM",175],["6IaMqotNF_s",175],["yqz0GC-Sd50",175],["l7dshNvAvpw",175],["EGk3Mr0OshE",175],["exshoGpNXZk",42],["iws3rh5vLAQ",175],["FVdmnpJ2kM0",175],["8c4M11yu5L4",175],["Nvjf1vZZrkk",175],["rKfecmmzzw0",8],["UDAZWxehMAI",175],["XY6D1P_S0HM",30],["w6WsMTQw9ac",175],["cNW2nytVkfs",175],["LjhN6FZWqi0",175],["JH8npQ8FhjA",191],["eGWaJYQgYIE",165],["4V29BHYRYtY",42],["O52zDyxg5QI",140],["sj5OHZBIw6I",233],["a0i1Kg6fROg",140],["dnlQtDad6Dk",8],["S4i6OAVc5H4",246],["WJ53MBD-zeI",92],["lzHbycN2CmY",56],["wT8Zhh9MBEE",28],["bsYixmLEaRU",271],["MYeOK93smBw",211],["4xaPISwTpJ8",151],["1lpSrVPuebM",221],["EbdnE0I_Aoo",270],["XyPU5-pNg5E",270],["oORXfTviuCs",105],["RZFMYVNhd4k",270],["AeMUdOPFcXI",58],["JMMoRwYo5kE",203],["BMQifTcOgts",270],["DsNtwGJXTTs",209],["bEmFpjwMOvs",270],["_JoZmkFEDpQ",63],["hXR5sS9Aids",54],["EdDdTrahHjI",270],["JYPvoeFwP1g",136],["qwvk5hbEJnY",270],["JMQ7QM9mg5U",271],["2EZavJUNdLI",270],["ACc7IkdOF-Y",270],["qi0mY6zVQnY",266],["7i8ARjIeM2k",265],["1suAgaip2GY",196],["JH_NzhSsqis",133],["jOp_aAXsYmE",135],["jzx_n25g3kA",133],["hCbD8Hl2wsI",126],["QF2ojZmSTWs",195],["Sq-X4Ga1oyc",133],["mNh7ZdJOknQ",163],["nmjlQlYygB4",133],["Kf-x20Yq0_A",133],["1Uwn9KAHT0E",88],["QdEVb1rheRE",195],["zkxwKIW72qg",205],["oBTGY6Ax870",180],["0B6uDShhG3w",239],["JcD52D6lSow",71],["x0CloLdk44g",195],["Fmf7gdE-uAs",66],["k7v64jclClA",148],["uWiJ9qCYxoo",133],["RIgiw5FP5Rc",195],["rbyFB_pVW2U",145],["BSUnBPvX9K4",172],["xWPL0qb1XbU",19],["tbuRTSnDUS8",190],["NUutX-ZeEro",82],["bOmfodXYzjw",79],["eeMDlq_kQpQ",41],["gBdqOuhj2P4",41],["kKy_JLpMALQ",190],["KY0gAuv8qgo",229],["-VfIE3__PR0",75],["gqP5nBCRbHA",57],["yUW318LpIH0",102],["aWvHfzO3MMY",41],["7AnfOS9Bmr0",195],["R8MRTG0pYdc",225],["cswFQYam8Ic",255],["zOnbqMaxVZ0",70],["edz0ux7JClE",52],["lSGLULlTZHk",51],["_20XtsQ_t2Y",122],["fIAVQJOIaMM",19],["41eq4VzCYc4",259],["Tx_qNufDp6A",32],["NYS3_zhjIvM",15],["kVIfqMTzkfI",243],["aT1adgYSfbc",53],["KHy_n-EMWY8",46],["LWYBNX02Q-A",169],["JfI_WNnE8fo",152],["pv-2pVViNwc",17],["pe4xqyzhrK8",32],["lOU7-4_0Isw",17],["_5xTCu9be-k",263],["JfPN4kwPgGM",258],["o5Ie_LpZ9uk",46],["X4P3JK-pIxo",17],["VXo0VqVcbK4",17],["fQTa-jTvdA0",107],["Xp5P15WnHX4",15],["KQ3YxUYxe5Y",243],["cMvxn_AQlgA",171],["8bMrSm0Ap20",26],["cpPKNOD4-oc",164],["tObMW3xBIYg",164],["obqnslJKrxc",146],["dfVK7ld38Ys",241],["H67j7H-7QD0",46],["GJhnjzX5xYI",176],["5B4LmH4JbnY",85],["6dp-bvQ7RWo",251],["PN_lkPdGAjI",176],["W0V8-6WrgBY",127],["r8N6IsoIkTk",106],["GQbUdGhHw_o",106],["mt7uE-n0YPI",106],["jlYDDLqLApI",68],["gzgrofStPJ0",106],["jLm26eRhrWg",207],["7-XBRpKSv4Q",106],["NdAyRlYxw3M",177],["V7YQ_vYyz38",106],["GLQhbRGv5qU",18],["aaJT8y3zfWs",106],["ASqGNET31VY",106],["Zhmmh7l6KEw",55],["zKGzYuT5tg0",106],["-wMWwWQiFgI",106],["CJLrYIS7NFg",106],["WUphkO4YveU",10],["Ts4cAVmJrWE",106],["gzV7uUxwgwI",232],["83sCcioKwWk",83],["WKGK_hYnlGE",143],["P-NlDyi02LM",83],["VmiLgDoovqM",39],["Wmdjv9qU5Jo",202],["z545k7Tcb5o",276],["QI-PPEW2Bgc",35],["SgvpyjQX_HM",181],["OJubYVOY2sQ",61],["QnlyCIEF7Gs",144],["_nsANAp_C9I",27],["rRKItmv52_U",48],["bnp-e484Ksc",218],["OE7Q7oxD5_w",144],["4ofn8wom_Fc",80],["DyvzXyJ_fVg",80],["ykBTJHb8NM8",80],["oKHp1joZDMU",83],["h5l7GbpXV_U",80],["LAqSVD2PN3M",80],["IvZ22jZgvOI",80],["qx7gry390YA",46],["0oBe5v9g2ok",80],["IlFpEw6xwag",80],["QX9OfclWZuM",153],["AUWLHXqzhRA",80],["7gBzLGlJnwk",14],["DbsjV_O67Ts",168],["3mE_mpsx_nU",80],["_2rvoH5oDcg",80],["PS46DvoJY-c",168],["w2COKOM5USU",121],["yF7XdpkL34w",257],["jJI5w_RVGtQ",140],["JWugDNXhOoA",237],["Exaxsl-pg84",36],["j8VVBhJdyqY",111],["gd13j8yCh6c",141],["jB4Iwn2GJS4",108],["f_OUEF4csuo",110],["iCxfe27HpaY",29],["vyVcwhi-ygc",65],["uHMnrV6j8Mg",252],["t0nYqriNf-w",90],["EVK9iNnARh8",36],["2CvA9SJAEYM",91],["DnUFAShZKus",119],["1FbGw1pdqx0",222],["_wvPI7pi_bc",56],["nkMzeg5QbgY",124],["M6LiCaJKfMA",56],["pUy85S4xS5I",154],["9EnmgL3fXW8",280],["viImr8SK8To",219],["9En2186vo5g",119],["rArvNLNmhOo",192],["ORNGtJ7WB_8",281],["N9KjGbzIcjI",134],["6B3Dpn1TuNQ",160],["ZQWFvFkjoJs",273],["H6cm5Hf-yFY",34],["5q6T6ut35yI",240],["2juLrCH5w9U",112],["AinDIqEXEu4",103],["_OeFhA2XqqA",210],["92awjbqabkg",274],["HeZbPbqO-6M",147],["1H0iTzv2jiQ",272],["a-ADUhRp0yk",280],["vDjvX3GlRXM",93],["DzJb26edNjs",280],["bNHCJhP6WCs",201],["i2rSgt5t_p4",280],["GybnCsEkx-E",280],["LsR7g7_Q6Fg",78],["auWahQLydIk",99],["F6OU02d_vx4",24],["HongS1sx4pY",22],["W0hB9CXqPAc",64],["CXYr04BWvmc",162],["M7n9cyLo9aQ",277],["oxx7MqjhOpw",189],["nbkq2zjuFaw",242],["bdjXsDufCQY",89],["8lbAbc2REyQ",212],["TE6N2eDrsR0",89],["QO-hO_kwwmY",64],["UmiLYeh8-r8",208],["BC5PHegM-HM",56],["yWIHgMW2yVQ",147],["250AsDZTtQs",244],["FWvIPfxK5Jo",12],["k_kMnjDraTw",78],["CHd0z44hTQc",89],["ykmhNHI6EiM",224],["TclYzYP42Vw",212],["TXQcLxneF5A",208],["Zot8ShPuuKg",208],["avivSw3B3F0",212],["D90I8AeLyp4",147],["KMTmvt6lqIU",67],["D2tqr5ekXO8",78],["oDDBvHSIBcA",198],["3FD5eHWHdz0",120],["5IhfihvDI6A",72],["_-D6YQjAtAM",97],["SXMC-MzSncI",5],["M29up1tNcL0",156],["PHX4uK9Dilc",238],["A_SOszArm7U",256],["Hg56IYpaF2A",115],["OYqo4dqYjh0",52],["46UxBBAzSaY",60],["W01huIwqSEo",170],["1yGtTaJ33jY",174],["5OQkDgsIhHk",77],["baWRGSBBWhw",279],["syUwhlkKI5Y",11],["AXyxIFY3JaA",21],["NLhxcyzXQxM",204],["HH8Hz92KXj4",206],["cvP_F-c2Upw",52],["R6mgkdG33Do",261],["a_WjWhIsVVU",89],["SnHke968zAA",104],["0URrO9KSaf4",269],["dqcCOYtHtes",104],["LHtzZf4T7xw",281],["TWJqPiDHvoc",123],["XrYV0wKDCMo",161],["xNw-aQ3RwQI",117],["wfhQTU0HrpY",215],["CvhjgMSzKWI",104],["DZATg9PUOHk",187],["inDzgZjCxmQ",104],["G2muZjynPq8",277],["DDhbzuQpSsY",117],["dKFwk3MDu74",104],["ub6TVvmQnhA",104],["K8TbCP3yeS4",104],["LA0eX1GXnx0",104]]};
+const feedHost=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+const ytStub=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).has('ytstub');   // tests: no YouTube
+const FACES=[[0,0,1,0,9,15],[22,0,-1,0,9,15],[11,-9,0,1,10.25,15],[11,9,0,-1,10.25,15]];
+for(const [tx,tz] of TOWERS)FACES.push([tx+0.9,tz,1,0,0.9,11],[tx-0.9,tz,-1,0,0.9,11],[tx,tz+0.9,0,1,0.9,11],[tx,tz-0.9,0,-1,0.9,11]);
+const feed={started:false,cellsTex:null,thumbTex:null,key:'',cells:[],live:[],pick:[],dead:new Set(),thumbCv:null,thumbDirty:false,thumbAt:0,
+  players:new Map(),apiP:null,off:!feedHost,everPlayed:false,fails:0,nextMake:0,lastPick:0};
+function rngFrom(seed){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+function scrLayoutJS(k,hs){let c,sh,rc,rec;
+  if(k===0){c=[-hs[0]*0.17,hs[1]*0.02];sh=[hs[0]*0.62,hs[1]*0.74];rc=0.30;rec=0.028;}
+  else if(k===1){c=[0,hs[1]*0.12];sh=[hs[0]*0.80,hs[1]*0.64];rc=0.14;rec=0.018;}
+  else if(k===2){c=[-hs[0]*0.20,hs[1]*0.04];sh=[hs[0]*0.58,hs[1]*0.66];rc=0.18;rec=0.014;}
+  else if(k===3){c=[0,hs[1]*0.14];sh=[hs[0]*0.70,hs[1]*0.60];rc=0.16;rec=0.03;}
+  else{c=[-hs[0]*0.17,0];sh=[hs[0]*0.58,hs[1]*0.70];rc=0.32;rec=0.022;}
+  return {c,sh,rc:rc*Math.min(sh[0],sh[1]),rec};}
+// the room's cells: which set stands where, and what it shows (the same layout for everyone; only the doorway depends on
+// the room's width). The live sets' screens are kept for the players: centre, facing, right, half sizes, in the room's frame.
+function feedCells(){
+  const key=doorHW().toFixed(3);if(key===feed.key)return;feed.key=key;
+  const rnd=rngFrom(19820714),data=new Float32Array(64*320*4).fill(-1),live=[];
+  FACES.forEach(([cx,cz,nx,nz,L,R],f)=>{
+    const cols=Math.max(1,Math.floor(2*L/0.62)),cw=2*L/cols,tx=-nz,tz=nx;
+    for(let cj=0;cj<R;cj++)for(let ci=0;ci<cols;ci++){
+      const uc=-L+(ci+0.5)*cw,yc=(cj+0.5)*0.5,o=((f*16+cj)*64+ci)*4;
+      const k=[0,1,2,3,5][Math.floor(rnd()*5)],jit=rnd(),isLive=rnd()<0.5,slot=Math.floor(rnd()*256);
+      if(f===0&&Math.abs(uc)-cw/2<doorHW()+0.05&&yc-0.25<HALL.HH+0.05)continue;   // the doorway
+      data[o]=k;data[o+1]=jit;data[o+2]=isLive?1:0;data[o+3]=slot;
+      if(!isLive)continue;
+      const g=0.8+0.2*jit,hs=[cw*0.45*g,0.21*g,0.20*g],L2=scrLayoutJS(k,hs);
+      const u=uc-L2.c[0],din=hs[2]-L2.rec+0.004+1.84*hs[2]+0.01;
+      live.push({f,slot,x:cx+nx*din+tx*u,z:cz+nz*din+tz*u,y:yc+L2.c[1],nx,nz,rx:-tx,rz:-tz,sx:L2.sh[0],sy:L2.sh[1],rc:L2.rc});
+    }
+  });
+  feed.live=live;
+  gl.activeTexture(gl.TEXTURE5);if(!feed.cellsTex)feed.cellsTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,feed.cellsTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,64,320,0,gl.RGBA,gl.FLOAT,data);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);dirty=true;
+}
+// the stills: 256 streams picked at random for this visit, 128 x 72 each in a 16 x 16 sheet, static until they load
+function feedThumbs(){
+  const cv=document.createElement('canvas');cv.width=2048;cv.height=1152;const x=cv.getContext('2d');
+  const im=x.createImageData(128,72);
+  for(let i=0;i<256;i++){for(let j=0;j<im.data.length;j+=4){const v=40+Math.random()*120;im.data[j]=v;im.data[j+1]=v;im.data[j+2]=v+10;im.data[j+3]=255;}
+    x.putImageData(im,(i%16)*128,Math.floor(i/16)*72);}
+  feed.thumbCv=cv;feed.thumbDirty=true;
+  const order=FEEDS.v.map((_,i)=>i);for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+  feed.pick=order.slice(0,256);
+  let next=0,busy=0;
+  const one=()=>{
+    if(next>=256)return;const slot=next++,fi=feed.pick[slot];busy++;
+    const done=()=>{busy--;one();};
+    if(ytStub){x.fillStyle=`hsl(${slot*37%360} 60% 35%)`;x.fillRect((slot%16)*128,Math.floor(slot/16)*72,128,72);x.fillStyle='#fff';x.font='bold 22px sans-serif';
+      x.fillText('STILL '+slot,(slot%16)*128+8,Math.floor(slot/16)*72+44);feed.thumbDirty=true;setTimeout(done,0);return;}
+    const img=new Image();img.crossOrigin='anonymous';
+    img.onload=()=>{x.drawImage(img,(slot%16)*128,Math.floor(slot/16)*72,128,72);feed.thumbDirty=true;done();};
+    img.onerror=()=>{feed.dead.add(fi);done();};
+    img.src='https://i.ytimg.com/vi/'+FEEDS.v[fi][0]+'/mqdefault.jpg';
+  };
+  for(let i=0;i<6;i++)one();
+}
+function feedStart(){if(feed.started)return;feed.started=true;feedCells();feedThumbs();}
+function feedBind(U){
+  if(!feed.started){                                    // something bound to the units, even before the door opens
+    if(!feed.cellsTex){feed.cellsTex=gl.createTexture();gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,feed.cellsTex);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1,1,0,gl.RGBA,gl.FLOAT,new Float32Array([-1,-1,-1,-1]));
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);}
+  }else feedCells();
+  if(!feed.thumbTex){feed.thumbTex=gl.createTexture();gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,feed.thumbTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([20,20,24,255]));
+    for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);}
+  const now=performance.now();
+  if(feed.thumbDirty&&feed.thumbCv&&now-feed.thumbAt>600){feed.thumbDirty=false;feed.thumbAt=now;gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,feed.thumbTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,feed.thumbCv);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);dirty=true;}
+  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,feed.cellsTex);gl.uniform1i(U.uCells,5);
+  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,feed.thumbTex);gl.uniform1i(U.uThumbs,6);
+  gl.activeTexture(gl.TEXTURE0);
+}
+// ---- the live players ----
+function feedFor(cell){
+  let fi=feed.pick[cell.slot];
+  if(fi==null||feed.dead.has(fi)){if(!cell.alt||feed.dead.has(cell.alt)){const ok=FEEDS.v.map((_,i)=>i).filter(i=>!feed.dead.has(i));cell.alt=ok.length?ok[Math.floor(Math.random()*ok.length)]:null;}fi=cell.alt;}
+  return fi;
+}
+function ytApi(){
+  if(feed.apiP)return feed.apiP;
+  feed.apiP=new Promise((res,rej)=>{
+    if(window.YT&&window.YT.Player)return res(window.YT);
+    const prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{if(prev)try{prev();}catch(e){}res(window.YT);};
+    const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>rej(new Error('blocked'));document.head.append(sc);
+    setTimeout(()=>rej(new Error('timeout')),15000);
+  });
+  feed.apiP.catch(()=>{feed.off=true;feedClear();});
+  return feed.apiP;
+}
+function feedMake(cell,idx){
+  const H=200,W=Math.round(H*cell.sx/cell.sy),wrap=document.createElement('div');wrap.className='yw';
+  Object.assign(wrap.style,{width:W+'px',height:H+'px',borderRadius:(cell.rc/(2*cell.sy)*H).toFixed(1)+'px',visibility:'hidden'});
+  const fw=Math.max(W,Math.round(H*16/9)),fh=Math.max(H,Math.round(W*9/16));            // 16:9, cropped to the screen
+  const box=document.createElement('div');Object.assign(box.style,{width:fw+'px',height:fh+'px',left:((W-fw)/2)+'px',top:((H-fh)/2)+'px'});wrap.append(box);
+  $('ytl').append(wrap);
+  const pl={wrap,box,cell,idx,W,H,fi:feedFor(cell),player:null,playing:false,born:performance.now(),seen:performance.now(),tries:0};
+  feed.players.set(idx,pl);
+  if(ytStub){const f=document.createElement('iframe');f.width=fw;f.height=fh;f.srcdoc=`<body style="margin:0;background:hsl(${idx*53%360} 70% 30%);color:#fff;font:bold 64px sans-serif;display:grid;place-items:center;height:100vh">LIVE ${idx}</body>`;box.append(f);pl.playing=true;feed.everPlayed=true;return pl;}
+  ytApi().then(YT=>{
+    if(!feed.players.has(idx))return;
+    const host=document.createElement('div');box.append(host);
+    const [vid,ch]=FEEDS.v[pl.fi];
+    pl.player=new YT.Player(host,{width:fw,height:fh,videoId:vid,host:'https://www.youtube-nocookie.com',
+      playerVars:{autoplay:1,mute:1,controls:0,playsinline:1,disablekb:1,rel:0,iv_load_policy:3,fs:0,modestbranding:1,origin:location.origin},
+      events:{onReady:e=>{try{e.target.mute();e.target.playVideo();}catch(_){}},
+        onStateChange:e=>{if(e.data===1){pl.playing=true;feed.everPlayed=true;feed.fails=0;}},
+        onError:()=>feedSwap(pl)}});
+  }).catch(()=>{});
+  return pl;
+}
+// a stream that won't play: drop it for this visit and tune the set to another
+function feedSwap(pl){
+  feed.dead.add(pl.fi);feed.fails++;pl.playing=false;pl.born=performance.now();
+  if(!feed.everPlayed&&feed.fails>=4){feed.off=true;feedClear();return;}     // YouTube isn't reachable from here
+  pl.fi=feedFor(pl.cell);if(pl.fi==null||!pl.player)return;
+  try{pl.player.loadVideoById(FEEDS.v[pl.fi][0]);}catch(e){}
+}
+function feedDrop(idx){const pl=feed.players.get(idx);if(!pl)return;try{pl.player&&pl.player.destroy();}catch(e){}pl.wrap.remove();feed.players.delete(idx);}
+function feedClear(){for(const k of [...feed.players.keys()])feedDrop(k);}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)feedClear();});
+// the room's frame to the world: x along the second hall from the room's near wall, z across
+function feedWorld(x,y,z){const [ex,ez]=doorE2(),a=apo()+FEED.HL+x;return [a*ex-z*ez,y,a*ez+z*ex];}
+function feedDir(x,z){const [ex,ez]=doorE2();return [x*ex-z*ez,0,x*ez+z*ex];}
+function projPx(v,w){const d=[w[0]-v.eye[0],w[1]-v.eye[1],w[2]-v.eye[2]],z=d[0]*v.f[0]+d[1]*v.f[1]+d[2]*v.f[2];if(z<0.08)return null;
+  const ch=cv.clientHeight,cw=cv.clientWidth;return [cw/2+(d[0]*v.r[0]+d[1]*v.r[1]+d[2]*v.r[2])/(z*2*v.tan)*ch,ch/2-(d[0]*v.u[0]+d[1]*v.u[1]+d[2]*v.u[2])/(z*2*v.tan)*ch,z];}
+// is the straight line from the eye to a screen blocked by a tower, a cart, or (from the hall) the doorway's edges?
+function feedBlocked(cell,eyeL,rgEye){
+  const sx=cell.x-eyeL[0],sz=cell.z-eyeL[2];
+  if(rgEye===3){const t=(0-eyeL[0])/(sx||1e-9);if(t>0&&t<1){const z=eyeL[2]+sz*t,y=eyeL[1]+(cell.y-eyeL[1])*t;if(Math.abs(z)>doorHW()-0.03||y>HALL.HH)return true;}else if(t>=1||t<=0)return true;}
+  const own=cell.f>=4?Math.floor((cell.f-4)/4):-1;
+  for(let i=0;i<4;i++){if(i===own)continue;const [tx,tz]=TOWERS[i],r=1.55;
+    // slab test of the segment against the tower's square
+    let t0=0,t1=1;for(const [o,dd,c] of [[eyeL[0],sx,tx],[eyeL[2],sz,tz]]){if(Math.abs(dd)<1e-9){if(Math.abs(o-c)>r){t0=2;break;}continue;}
+      let a=(c-r-o)/dd,b=(c+r-o)/dd;if(a>b)[a,b]=[b,a];t0=Math.max(t0,a);t1=Math.min(t1,b);}
+    if(t0<t1)return true;}
+  const carts=[];if(bot.on&&!(bot.dy<0))carts.push([bot.x,bot.z]);for(const p of peers.values())if(p.st&&!(p.dy<0))carts.push([p.dx,p.dz]);if(P.view==='orbit'&&P.you)carts.push([cam.x,cam.z]);
+  const w0=feedWorld(eyeL[0],0,eyeL[2]),w1=feedWorld(cell.x,0,cell.z);
+  for(const [x,z] of carts){const dx=w1[0]-w0[0],dz=w1[2]-w0[2],L2=dx*dx+dz*dz||1e-9,t=Math.max(0,Math.min(1,((x-w0[0])*dx+(z-w0[2])*dz)/L2));
+    if(t>0.02&&t<0.98&&Math.hypot(w0[0]+dx*t-x,w0[2]+dz*t-z)<0.45&&eyeL[1]+(cell.y-eyeL[1])*t<2.3)return true;}
+  return false;
+}
+// CSS matrix3d that maps a W x H box onto four points on screen (top-left, top-right, bottom-left, bottom-right)
+function quadMatrix(W,H,p){
+  const adj=m=>[m[4]*m[8]-m[5]*m[7],m[2]*m[7]-m[1]*m[8],m[1]*m[5]-m[2]*m[4],m[5]*m[6]-m[3]*m[8],m[0]*m[8]-m[2]*m[6],m[2]*m[3]-m[0]*m[5],m[3]*m[7]-m[4]*m[6],m[1]*m[6]-m[0]*m[7],m[0]*m[4]-m[1]*m[3]];
+  const mm=(a,b)=>{const c=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++){let s=0;for(let k=0;k<3;k++)s+=a[3*i+k]*b[3*k+j];c[3*i+j]=s;}return c;};
+  const mv=(m,v)=>[m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];
+  const basis=(a,b,c,d)=>{const m=[a[0],b[0],c[0],a[1],b[1],c[1],1,1,1],v=mv(adj(m),[d[0],d[1],1]);return mm(m,[v[0],0,0,0,v[1],0,0,0,v[2]]);};
+  const t=mm(basis(p[0],p[1],p[2],p[3]),adj(basis([0,0],[W,0],[0,H],[W,H])));for(let i=0;i<9;i++)t[i]/=t[8];
+  return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
+}
+function feedCorners(cell){
+  const C=feedWorld(cell.x,cell.y,cell.z),R=feedDir(cell.rx,cell.rz),a=cell.sx,b=cell.sy;
+  return [[-a,b],[a,b],[-a,-b],[a,-b]].map(([i,j])=>[C[0]+R[0]*i,C[1]+j,C[2]+R[2]*i]);
+}
+function feedAfterDraw(now){
+  if(!feed.started||feed.off)return;
+  const v=lastView,w=v&&whereIs(v.eye[0],v.eye[2]),inside=v&&!xrSession&&P.room==='oct'&&!document.hidden&&(w.rg===4||(w.rg===3&&w.al>apo()+2));
+  if(!inside){if(feed.players.size)feedClear();return;}
+  // every quarter second: which live sets deserve a player (big on screen, facing you, in view, not blocked)
+  if(now-feed.lastPick>250){
+    feed.lastPick=now;
+    const [ex,ez]=doorE2(),eyeL=[w.al-apo()-FEED.HL,v.eye[1],w.sd],max=coarse?3:8,cand=[];
+    feed.live.forEach((c,i)=>{
+      const dx=eyeL[0]-c.x,dz=eyeL[2]-c.z,dy=eyeL[1]-c.y,dist=Math.hypot(dx,dy,dz);
+      if(dist>15||(dx*c.nx+dz*c.nz)/dist<0.3)return;
+      const pc=projPx(v,feedWorld(c.x,c.y,c.z));if(!pc)return;
+      const ch=cv.clientHeight,cw=cv.clientWidth,hpx=c.sy*2/(pc[2]*2*v.tan)*ch;
+      if(hpx<15||pc[0]<-hpx||pc[0]>cw+hpx||pc[1]<-hpx||pc[1]>ch+hpx)return;
+      if(feedBlocked(c,eyeL,w.rg))return;
+      cand.push([hpx,i]);
+    });
+    cand.sort((a,b)=>b[0]-a[0]);const want=new Set(cand.slice(0,max).map(c=>c[1]));
+    for(const [i,pl] of feed.players){if(want.has(i))pl.seen=now;else if(now-pl.seen>2500)feedDrop(i);}
+    for(const i of want)if(!feed.players.has(i)&&feed.players.size<max+2&&now>feed.nextMake){feedMake(feed.live[i],i);feed.nextMake=now+350;}
+    for(const pl of feed.players.values())if(!ytStub&&!pl.playing&&pl.player&&now-pl.born>16000)feedSwap(pl);
+  }
+  // every frame: lay each player over its set's glass
+  for(const [i,pl] of feed.players){
+    const vis=now-pl.seen<300&&pl.playing,pts=vis&&feedCorners(pl.cell).map(q=>projPx(v,q));
+    if(!vis||pts.some(q=>!q)){pl.wrap.style.visibility='hidden';continue;}
+    pl.wrap.style.transform=quadMatrix(pl.W,pl.H,pts);pl.wrap.style.visibility='visible';
+  }
+}
+window.__feed=feed;
+
 
 // Mega-Clouds, Matt's cloud simulator, draws the sky: its overhead painted skies, loaded straight from its site.
 // A random cloud type plays for 30 to 50 s, then the next one morphs in over 8 s.
