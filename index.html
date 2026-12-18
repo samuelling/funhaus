@@ -2398,7 +2398,7 @@ const feedHost=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0
 const ytStub=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&new URLSearchParams(location.search).has('ytstub');   // tests: no YouTube
 const FACES=[[0,0,1,0,9,15],[22,0,-1,0,9,15],[11,-9,0,1,10.25,15],[11,9,0,-1,10.25,15]];
 for(const [tx,tz] of TOWERS)FACES.push([tx+0.9,tz,1,0,0.9,11],[tx-0.9,tz,-1,0,0.9,11],[tx,tz+0.9,0,1,0.9,11],[tx,tz-0.9,0,-1,0.9,11]);
-const feed={started:false,cellsTex:null,thumbTex:null,key:'',cells:[],live:[],pick:[],dead:new Set(),thumbCv:null,thumbDirty:false,thumbAt:0,
+const feed={blocks:0,noSound:false,started:false,cellsTex:null,thumbTex:null,key:'',cells:[],live:[],pick:[],dead:new Set(),thumbCv:null,thumbDirty:false,thumbAt:0,
   players:new Map(),apiP:null,off:!feedHost,everPlayed:false,fails:0,nextMake:0,lastPick:0};
 function rngFrom(seed){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 function scrLayoutJS(k,hs){let c,sh,rc,rec;
@@ -2507,7 +2507,9 @@ function feedMake(cell,idx){
       events:{onReady:e=>{try{e.target.mute();e.target.playVideo();}catch(_){}},
         onStateChange:e=>{if(e.data===1){pl.playing=true;feed.everPlayed=true;feed.fails=0;}
           // the browser paused it for being unmuted before anyone touched the page: silent again until they do
-          else if(e.data===2&&pl.vol>0){feed.soundBlocked=true;pl.vol=0;try{e.target.mute();e.target.playVideo();}catch(_){}}},
+          else if(e.data===2&&pl.vol>0){feed.soundBlocked=true;pl.vol=0;try{e.target.mute();e.target.playVideo();}catch(_){}
+            if(++feed.blocks>=2&&!feed.noSound){feed.noSound=true;const h=$('hint'),t=h.textContent;
+              h.textContent="This browser won't let the webcams play with sound, so they stay muted here. Chrome allows it.";setTimeout(()=>{h.textContent=t;},9000);}}},
         onError:()=>feedSwap(pl)}});
   }).catch(()=>{});
   return pl;
@@ -2522,7 +2524,9 @@ function feedSwap(pl){
 function feedDrop(idx){const pl=feed.players.get(idx);if(!pl)return;try{pl.player&&pl.player.destroy();}catch(e){}pl.wrap.remove();feed.players.delete(idx);}
 function feedClear(){for(const k of [...feed.players.keys()])feedDrop(k);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)feedClear();});
-for(const ev of ['pointerdown','touchend','keydown'])addEventListener(ev,()=>{const t=performance.now();if(feed.soundBlocked&&t-(feed.unblockAt||0)>4000){feed.unblockAt=t;feed.soundBlocked=false;}},true);
+// a click or tap may be what the browser was waiting for: try the sound once more (keys don't count, or walking would
+// keep switching it on and off)
+for(const ev of ['pointerdown','touchend'])addEventListener(ev,()=>{const t=performance.now();if(feed.soundBlocked&&!feed.noSound&&t-(feed.unblockAt||0)>4000){feed.unblockAt=t;feed.soundBlocked=false;}},true);
 // the room's frame to the world: x along the second hall from the room's near wall, z across
 function feedWorld(x,y,z){const [ex,ez]=doorE2(),a=apo()+FEED.HL+x;return [a*ex-z*ez,y,a*ez+z*ex];}
 function feedDir(x,z){const [ex,ez]=doorE2();return [x*ex-z*ez,0,x*ez+z*ex];}
@@ -2564,7 +2568,7 @@ function feedAfterDraw(now){
   // every quarter second: which live sets deserve a player (big on screen, facing you, in view, not blocked)
   if(now-feed.lastPick>250){
     feed.lastPick=now;
-    const [ex,ez]=doorE2(),eyeL=[w.al-apo()-FEED.HL,v.eye[1],w.sd],max=coarse?3:8,cand=[];
+    const [ex,ez]=doorE2(),eyeL=[w.al-apo()-FEED.HL,v.eye[1],w.sd],max=coarse?3:6,extra=coarse||feed.noSound?0:2,cand=[];
     feed.live.forEach((c,i)=>{
       const dx=eyeL[0]-c.x,dz=eyeL[2]-c.z,dy=eyeL[1]-c.y,dist=Math.hypot(dx,dy,dz);
       if(dist>15||(dx*c.nx+dz*c.nz)/dist<0.3)return;
@@ -2577,14 +2581,15 @@ function feedAfterDraw(now){
     cand.sort((a,b)=>b[0]-a[0]);const want=new Set(cand.slice(0,max).map(c=>c[1]));
     // sets out of view keep playing, for their sound, while they're near: the room chatters all round you
     for(const [i,pl] of feed.players){const c=pl.cell,d=Math.hypot(eyeL[0]-c.x,eyeL[1]-c.y,eyeL[2]-c.z);pl.dist=d;
-      if(want.has(i))pl.seen=now;else if(d>9||feed.players.size>max+5)feedDrop(i);}
-    for(const i of want)if(!feed.players.has(i)&&feed.players.size<max+5&&now>feed.nextMake){feedMake(feed.live[i],i);feed.nextMake=now+350;}
+      if(want.has(i))pl.seen=now;else if(d>8||feed.players.size>max+extra+1)feedDrop(i);}
+    for(const i of want)if(!feed.players.has(i)&&feed.players.size<max+extra+1&&now>feed.nextMake){feedMake(feed.live[i],i);feed.nextMake=now+350;}
     // and some more nearby ones, heard and not seen, until there are max+4
-    if(feed.players.size<max+(coarse?1:4)&&now>feed.nextMake){let best=-1,bd=9;feed.live.forEach((c,i)=>{if(feed.players.has(i))return;const d=Math.hypot(eyeL[0]-c.x,eyeL[1]-c.y,eyeL[2]-c.z);if(d<bd){bd=d;best=i;}});
+    if(feed.players.size<max+extra&&now>feed.nextMake){let best=-1,bd=9;feed.live.forEach((c,i)=>{if(feed.players.has(i))return;const d=Math.hypot(eyeL[0]-c.x,eyeL[1]-c.y,eyeL[2]-c.z);if(d<bd){bd=d;best=i;}});
       if(best>=0){const pl=feedMake(feed.live[best],best);pl.seen=-1e9;feed.nextMake=now+350;}}
     // loudness falls off with distance; all of it follows the Sound switch and the volume
+    const heard=new Set([...feed.players.values()].sort((a,b)=>(a.dist||9)-(b.dist||9)).slice(0,4));
     for(const pl of feed.players.values()){
-      const v=soundOn&&!feed.soundBlocked?Math.round(Math.min(100,P.vol*170/(1+0.5*Math.max(0,(pl.dist||4)-1)))):0;
+      const v=soundOn&&!feed.soundBlocked&&!feed.noSound&&heard.has(pl)?Math.round(Math.min(100,P.vol*170/(1+0.5*Math.max(0,(pl.dist||4)-1)))):0;
       if(pl.player&&pl.playing&&Math.abs(v-pl.vol)>=3){try{if(v>0){pl.player.unMute();pl.player.setVolume(v);}else pl.player.mute();pl.vol=v;}catch(e){}}
     }
     for(const pl of feed.players.values())if(!ytStub&&!pl.playing&&pl.player&&now-pl.born>16000)feedSwap(pl);
