@@ -1434,12 +1434,18 @@ async function setSound(on){
   if(!actx)audioInit();
   soundOn=on;
   for(const p of peers.values())peerAudio(p);
-  try{if(soundOn)await actx.resume();}catch(e){}
   $('sndbtn').textContent=soundOn?'On':'Turn on';$('sndbtn').classList.toggle('on',soundOn);$('volw').hidden=!soundOn;
+  try{if(soundOn)await actx.resume();}catch(e){}   // before the first tap this waits until there is one
   if(soundOn)lastGeo='';
   audioRoute();selfSync();
 }
-$('sndbtn').addEventListener('click',()=>setSound(!soundOn));
+$('sndbtn').addEventListener('click',()=>{setSound(!soundOn);try{localStorage.setItem('funhaus.sound',soundOn?'1':'0');}catch(e){}});
+// Sound is on unless you turned it off last time. Browsers keep audio paused until the first tap, click or key on the
+// page, so it starts then.
+{let pref=null;try{pref=localStorage.getItem('funhaus.sound');}catch(e){}
+ if(pref!=='0')setTimeout(()=>{setSound(true);   // once the rest of the page is set up
+   const wake=()=>{if(soundOn&&actx&&actx.state!=='running')actx.resume().catch(()=>{});if(actx&&actx.state==='running')for(const ev of ['pointerdown','keydown','touchend'])removeEventListener(ev,wake,true);};
+   for(const ev of ['pointerdown','keydown','touchend'])addEventListener(ev,wake,true);},0);}
 $('selfbtn').addEventListener('click',()=>{hearSelf=!hearSelf;try{localStorage.setItem('funhaus.hearself',hearSelf?'1':'0');}catch(e){}if(!hearSelf)note('');selfSync();audioRoute();});
 $('vol').addEventListener('input',e=>{P.vol=+e.target.value;audioRoute();});
 document.addEventListener('visibilitychange',()=>{if(!actx)return;if(document.hidden)actx.suspend();else if(soundOn)actx.resume();});
@@ -2139,10 +2145,10 @@ function casterTick(dt){
   if(!roll.rum){
     const b=actx.createBuffer(1,actx.sampleRate*2,actx.sampleRate),d=b.getChannelData(0);let v=0;
     for(let i=0;i<d.length;i++){v=v*0.985+(Math.random()*2-1)*0.12;d[i]=v;}
-    const n=actx.createBufferSource(),f=actx.createBiquadFilter(),g=actx.createGain();n.buffer=b;n.loop=true;f.type='lowpass';f.frequency.value=240;g.gain.value=0;
+    const n=actx.createBufferSource(),f=actx.createBiquadFilter(),g=actx.createGain();n.buffer=b;n.loop=true;f.type='lowpass';f.frequency.value=150;g.gain.value=0;
     n.connect(f);f.connect(g);g.connect(master);g.connect(inMono);n.start();roll.rum=g;
   }
-  roll.rum.gain.setTargetAtTime(Math.min(0.5,sp*0.3),actx.currentTime,0.08);
+  roll.rum.gain.setTargetAtTime(Math.min(0.09,sp*0.06),actx.currentTime,0.12);
   if(!rolling)return;
   roll.d+=sp*dt+Math.min(dy,0.2)*0.12;
   if(roll.d>=roll.next){squeak(roll.k++);roll.next=roll.d+(Math.random()<0.2?0.09:0.34+Math.random()*0.5);}
