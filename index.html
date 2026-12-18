@@ -162,6 +162,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <div class="grid" id="sliders"></div>
     <div class="tog">
       <button id="t_mf">Mirror floor</button>
+      <button id="t_gloss">Glossy parquet</button>
       <button id="t_mc">Mirror ceiling</button>
       <button id="t_you">Show the TV stack</button>
       <select id="center" aria-label="Centerpiece"><option value="1">Red ceramic sphere</option><option value="2">Chrome sphere</option><option value="0">Empty room</option></select>
@@ -186,7 +187,7 @@ const FS=`#version 300 es
 precision highp float;
 uniform vec2 uRes,uJit;
 uniform vec3 uCam,uF,uR,uU,uSilver;
-uniform float uTan,uA,uH,uIron,uThick,uWave,uFrame,uExp,uMF,uMC,uBlend,uTone,uFeedAsp;
+uniform float uTan,uA,uH,uIron,uThick,uWave,uFrame,uExp,uMF,uMC,uBlend,uTone,uFeedAsp,uGloss;
 uniform int uN,uMaxB,uCenter,uFeedMode,uMode;
 uniform float uSR,uSC,uTile,uWob,uGrout;
 uniform sampler2D uPrev,uFeed,uScene,uPeers;
@@ -266,6 +267,24 @@ float exitDist(vec2 p){
   q=p-vec2(0.075,0.);d=min(d,dSeg(q,vec2(0.,-h),vec2(0.,h)));
   q=p-vec2(0.225,0.);d=min(d,min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(0.,h),vec2(0.,-h))));
   return d;}
+// FEEDING ROOM, the same stroke letters, 15 cm tall on a 13 cm pitch
+float glyph(vec2 q,int c){
+  const float w=0.042,h=0.075;float d=1e9;
+  if(c==0||c==1||c==2||c==3||c==6){d=dSeg(q,vec2(-w,-h),vec2(-w,h));}                          // F E D R: the upright (and I below)
+  if(c==0){d=min(d,min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(-w,0.),vec2(w*0.55,0.))));}
+  else if(c==1){d=min(d,min(min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(-w,0.),vec2(w*0.55,0.))),dSeg(q,vec2(-w,-h),vec2(w,-h))));}
+  else if(c==2){d=min(d,min(min(dSeg(q,vec2(-w,h),vec2(w*0.3,h)),dSeg(q,vec2(w*0.3,h),vec2(w,h*0.45))),min(dSeg(q,vec2(w,h*0.45),vec2(w,-h*0.45)),min(dSeg(q,vec2(w,-h*0.45),vec2(w*0.3,-h)),dSeg(q,vec2(w*0.3,-h),vec2(-w,-h))))));}
+  else if(c==3){d=dSeg(q,vec2(0.,-h),vec2(0.,h));}
+  else if(c==4){d=min(dSeg(q,vec2(-w,-h),vec2(-w,h)),min(dSeg(q,vec2(-w,h),vec2(w,-h)),dSeg(q,vec2(w,-h),vec2(w,h))));}
+  else if(c==5){d=min(min(dSeg(q,vec2(w,h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(-w,-h))),min(min(dSeg(q,vec2(-w,-h),vec2(w,-h)),dSeg(q,vec2(w,-h),vec2(w,0.))),dSeg(q,vec2(w,0.),vec2(0.,0.))));}
+  else if(c==6){d=min(d,min(min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(w,h),vec2(w,0.))),min(dSeg(q,vec2(w,0.),vec2(-w,0.)),dSeg(q,vec2(-w*0.2,0.),vec2(w,-h)))));}
+  else if(c==7){d=min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(w,h))),min(dSeg(q,vec2(w,h),vec2(w,-h)),dSeg(q,vec2(w,-h),vec2(-w,-h))));}
+  else if(c==8){d=min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(0.,0.))),min(dSeg(q,vec2(0.,0.),vec2(w,h)),dSeg(q,vec2(w,h),vec2(w,-h))));}
+  return d;}
+const int FRM[12]=int[12](0,1,1,2,3,4,5,-1,6,7,7,8);
+float feedingDist(vec2 p){
+  float x=p.x+0.78;int i=int(floor(x/0.13));if(i<0||i>11)return 1e9;int c=FRM[i];if(c<0)return 1e9;
+  return glyph(vec2(x-(float(i)+0.5)*0.13,p.y),c);}
 float sdCapsule(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r;}
 float sdCylZ(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xy),p.z))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
 float sdCylY(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xz),p.y))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
@@ -464,7 +483,7 @@ vec2 mapFeed(vec3 p,bool detail){
     vec4 cd=texelFetch(uCells,ivec2(int(ci),f*16+int(cj)),0);
     float uc=-L+(ci+0.5)*cw,yc=(cj+0.5)*0.5,bord=min(cw*0.5-abs(u-uc),0.25-abs(p.y-yc));
     if(cd.z<-0.5){if(max(bord,0.)+0.01<res.x)res=vec2(max(bord,0.)+0.01,2.);continue;}
-    gFlat=cd.z>0.5?1.:0.;
+    gFlat=cd.z>0.5&&cd.z<1.5?1.:0.;
     int k=int(cd.x+0.5);vec3 hs=vec3(cw*0.45,0.21,0.20)*(0.8+0.2*cd.y);
     vec3 lq=vec3(-(u-uc),p.y-yc,din-1.84*hs.z-0.01);
     vec2 dd=sdTV(k,lq,hs);dd.x=min(dd.x,max(bord,0.)+0.008);
@@ -563,7 +582,7 @@ float hitAvs(vec3 ro,vec3 rd,float tmax,int steps,bool detail,bool skip0,out boo
 vec3 feedCol(vec2 uv,float sa);
 vec3 screenEmit(vec2 suv,float sa,bool crt,bool round,float wm){
   vec2 c2=suv-0.5;vec2 uw=crt&&gFlat<0.5?0.5+c2*(1.+0.12*dot(c2,c2)):suv;
-  if((gFM<0&&gFM!=-2)||uw.x<0.||uw.x>1.||uw.y<0.||uw.y>1.)return vec3(0.006,0.008,0.007);
+  if((gFM<0&&gFM>-2)||uw.x<0.||uw.x>1.||uw.y<0.||uw.y>1.)return vec3(0.006,0.008,0.007);
   vec3 e=pow(feedCol(uw,sa),vec3(2.2));
   if(crt){
     float nl=round?120.:150.;
@@ -669,6 +688,11 @@ vec3 parquet(vec2 p){
   return c;
 }
 vec3 feedCol(vec2 uv,float sa){
+  if(gFM==-3){
+    // no signal: snow, new every frame, with the faint rolling bar of a set that has lost its sync
+    float n=hash(floor(uv*vec2(170.,128.))+vec2(fract(uSkyT*7.31)*911.,fract(uSkyT*3.17)*577.)+gSlot);
+    return vec3(n*n*0.8+0.08*smoothstep(0.85,1.,fract(uv.y*0.8-uSkyT*0.35)));
+  }
   if(gFM==-2){
     // a live feed's still: one 16:9 cell of the thumbnail atlas (16 x 16), cropped to fill the screen
     vec2 q=uv-0.5;q.x=-q.x;const float A=16./9.;if(sa<A)q.x*=sa/A;else q.y*=A/sa;
@@ -735,7 +759,8 @@ void main(){
       tw=max(tb,0.);wi=-3;tf=1e9;tc=1e9;
     }
     if(uMode==2&&uWallKind==0){float tt=marchWall(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=uFeedMode;gSlot=0.;}}
-    if(rg==4){float tt=marchFeed(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=gCFM>0.5?-2:uFeedMode;gSlot=gCFM>0.5?gCSlot:0.;}}
+    // what a set in the Feeding Room shows: 0 your picture, 1 a live feed's still, 2 colour bars, 3 static
+    if(rg==4){float tt=marchFeed(ro,rd,min(tw,id>0?to:1e9));if(tt>0.){to=tt;id=5;on=gWN;gFM=gCFM>2.5?-3:gCFM>1.5?0:gCFM>0.5?-2:uFeedMode;gSlot=gCFM>0.5&&gCFM<1.5?gCSlot:0.;}}
     float tr=min(tw,min(tf,tc));
     gFoot=(pd+min(tr,id>0?to:1e9))*pixA*1.5;
     if(id>0&&to<tr){
@@ -828,6 +853,21 @@ void main(){
         col+=thr*(vec3(0.05)+shade(ro+rd*t,vec3(e.x*n.x+sv.x*n.z,n.y,e.y*n.x+sv.y*n.z),vec3(0.8,0.8,0.78),rd,0.));break;
       }
     }
+    if(rg==3){
+      // FEEDING ROOM, hung from the ceiling just inside the second door: a black box with amber letters on both faces
+      vec2 e=uE2,sv=vec2(-e.y,e.x);vec3 o=vec3(dot(ro.xz,e)-(uA+1.3),ro.y,dot(ro.xz,sv)),d=vec3(dot(rd.xz,e),rd.y,dot(rd.xz,sv)),n,n2;
+      float t=iBox(o,d,vec3(0.,HH-0.31,0.),vec3(0.035,0.12,0.86),n),t2=iBox(o,d,vec3(0.,HH-0.09,0.),vec3(0.012,0.09,0.012),n2);
+      bool stem=false;if(t2>0.&&(t<0.||t2<t)){t=t2;n=n2;stem=true;}
+      if(t>0.&&t<tr&&(id==0||t<to)){
+        vec3 q=o+d*t;float fw=(pd+t)*pixA*1.5;gFoot=fw;
+        if(!stem&&abs(n.x)>0.5){
+          vec2 uv=vec2(q.z*(n.x<0.?1.:-1.),q.y-(HH-0.31));
+          float L=1.-smoothstep(0.013-fw,0.013+fw,feedingDist(uv)),rim=step(0.835,abs(uv.x))+step(0.1,abs(uv.y));
+          col+=thr*(rim>0.5?vec3(0.35,0.33,0.3):mix(vec3(0.02),vec3(2.6,1.15,0.22),L));break;
+        }
+        col+=thr*(vec3(0.03)+shade(ro+rd*t,vec3(e.x*n.x+sv.x*n.z,n.y,e.y*n.x+sv.y*n.z),vec3(0.06),rd,0.3));break;
+      }
+    }
     if(rg==2&&abs(rd.y)>1e-7){
       // a ledge runs out from the hall's mouth over the pit: wood on top, dark underneath
       float yy=rd.y<0.?0.:-0.25,t=(yy-ro.y)/rd.y;
@@ -862,10 +902,10 @@ void main(){
         }
         vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
         if(hk==5){
-          // varnished parquet: the sets shine in it, a little blurred
-          vec3 alb=parquet(vec2(al,sd));float ci=max(dot(-rd,n),0.),F=0.05+0.95*pow(1.-ci,5.);
+          // parquet; with "Glossy parquet" on (Workshop) it's varnished and the sets shine in it, a little blurred
+          vec3 alb=parquet(vec2(al,sd));float ci=max(dot(-rd,n),0.),F=uGloss>0.5?0.05+0.95*pow(1.-ci,5.):0.;
           col+=thr*(1.-F)*shade(p,n,alb,rd,0.);
-          if(b<5){thr*=F*0.9;ro=p+n*1e-3;rd=roughRefl(rd,n,0.07,float(b)+0.3);spr+=0.07;pdG=pd+tr;if(max(thr.r,max(thr.g,thr.b))<1e-3)break;continue;}
+          if(b<5&&uGloss>0.5){thr*=F*0.9;ro=p+n*1e-3;rd=roughRefl(rd,n,0.07,float(b)+0.3);spr+=0.07;pdG=pd+tr;if(max(thr.r,max(thr.g,thr.b))<1e-3)break;continue;}
           break;
         }
         col+=thr*shade(p,n,vec3(0.02),rd,0.);break;  // the walls behind the stacks, the ceiling
@@ -987,7 +1027,7 @@ const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
 if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
-const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false};
+const P={sides:8,width:10,height:6,thick:6,iron:1,silver:96,wave:0.15,seam:1.2,bounces:64,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false,gloss:false};
 // the door in the octagon: the wall straight ahead of where you start. door.v slides 0 (shut) to 1 (open)
 const door={v:0},HALL={HH:2.8,HL:14,PW:10,LEDGE:2.6};
 // the second door, across the room from the first: a 10 m hall to the Feeding Room (22 m deep, 18 m wide), walled with
@@ -1043,7 +1083,7 @@ let dirty=true,resize=true;
 function sync(){
   for(const s of SL){$('s_'+s[0]).value=P[s[0]];$('v_'+s[0]).textContent=s[5](+P[s[0]]);}
   for(const b of $('sides').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.n===P.sides);
-  $('t_mf').classList.toggle('on',P.mf);$('t_mc').classList.toggle('on',P.mc);$('t_you').classList.toggle('on',P.you);
+  $('t_mf').classList.toggle('on',P.mf);$('t_mc').classList.toggle('on',P.mc);$('t_you').classList.toggle('on',P.you);$('t_gloss').classList.toggle('on',!!P.gloss);
   $('center').value=P.center;
   const ball=P.room==='ball';
   for(const b of $('room').querySelectorAll('button'))b.classList.toggle('on',b.dataset.room===P.room);
@@ -1155,7 +1195,7 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(
 $('presets').children[0].classList.add('on');
 $('sides').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.sides=+b.dataset.n;sync();dirty=true;});
 $('sliders').addEventListener('input',e=>{const k=e.target.id.slice(2);P[k]=+e.target.value;$('v_'+k).textContent=SL.find(s=>s[0]===k)[5](P[k]);if(k==='scale')resize=true;physics();dirty=true;});
-for(const k of ['mf','mc','you'])$('t_'+k).addEventListener('click',()=>{P[k]=!P[k];sync();dirty=true;});
+for(const k of ['mf','mc','you','gloss'])$('t_'+k).addEventListener('click',()=>{P[k]=!P[k];sync();dirty=true;});
 $('center').addEventListener('change',e=>{P.center=+e.target.value;dirty=true;});
 $('ws').addEventListener('click',()=>{const w=$('workshop');w.hidden=!w.hidden;$('ws').setAttribute('aria-expanded',String(!w.hidden));$('ws').classList.toggle('on',!w.hidden);});
 // The settings drawer. Its front is all that shows when it is shut; click the front or drag it to pull the tray out.
@@ -1691,7 +1731,7 @@ function draw(blend,xr){
   gl.uniform1f(U.uTile,P.tile/100);gl.uniform1f(U.uWob,P.wob*Math.PI/180);gl.uniform1f(U.uGrout,P.grout/1000);
   gl.uniform1f(U.uIron,P.iron);gl.uniform1f(U.uThick,P.thick);gl.uniform1f(U.uWave,P.wave);gl.uniform1f(U.uFrame,P.seam/100);gl.uniform1f(U.uExp,P.exp);
   const q=P.silver/96;gl.uniform3f(U.uSilver,Math.min(0.999,0.97*q),Math.min(0.999,0.96*q),Math.min(0.999,0.93*q));
-  gl.uniform1f(U.uMF,P.mf?1:0);gl.uniform1f(U.uMC,P.mc?1:0);gl.uniform1i(U.uCenter,P.center);
+  gl.uniform1f(U.uMF,P.mf?1:0);gl.uniform1f(U.uGloss,P.gloss?1:0);gl.uniform1f(U.uMC,P.mc?1:0);gl.uniform1i(U.uCenter,P.center);
   gl.uniform1f(U.uBlend,blend);gl.uniform1f(U.uSeed,(n%997)+Math.random());gl.uniform1f(U.uRoughOn,!xr&&n>0?1:0);gl.uniform1f(U.uTone,xr||!useF?1:0);
   const fm=tv==='off'?-1:tv==='fb'?2:(tv==='cam'||tv==='file')?1:0;
   const nav=fillScene(fm);gl.uniform1i(U.uNAv,nav);
@@ -2417,9 +2457,10 @@ function feedCells(){
     const cols=Math.max(1,Math.floor(2*L/0.62)),cw=2*L/cols,tx=-nz,tz=nx;
     for(let cj=0;cj<R;cj++)for(let ci=0;ci<cols;ci++){
       const uc=-L+(ci+0.5)*cw,yc=(cj+0.5)*0.5,o=((f*16+cj)*64+ci)*4;
-      const k=[0,1,2,3,5][Math.floor(rnd()*5)],jit=rnd(),isLive=rnd()<0.5,slot=Math.floor(rnd()*256);
+      // what it shows: live feeds 45%, your picture 30%, colour bars 12%, static 13%
+      const k=[0,1,2,3,5][Math.floor(rnd()*5)],jit=rnd(),r=rnd(),show=r<0.45?1:r<0.75?0:r<0.87?2:3,isLive=show===1,slot=Math.floor(rnd()*256);
       if(f===0&&Math.abs(uc)-cw/2<doorHW()+0.05&&yc-0.25<HALL.HH+0.05)continue;   // the doorway
-      data[o]=k;data[o+1]=jit;data[o+2]=isLive?1:0;data[o+3]=slot;
+      data[o]=k;data[o+1]=jit;data[o+2]=show;data[o+3]=slot;
       if(!isLive)continue;
       const g=0.8+0.2*jit,hs=[cw*0.45*g,0.21*g,0.20*g],L2=scrLayoutJS(k,hs);
       const u=uc-L2.c[0],din=hs[2]-L2.rec+0.004+1.84*hs[2]+0.01;
