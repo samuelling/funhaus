@@ -98,6 +98,13 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 @media (pointer:coarse){#fight{display:flex}}
 #standbtn{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;padding:12px 26px;background:var(--acc);color:#04201a;border-color:var(--acc);box-shadow:0 4px 30px rgba(0,0,0,.6)}
 #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#pitend{position:fixed;inset:0;z-index:20;background:#000;display:grid;place-items:center;padding:24px;text-align:center}
+#pitend .pe{max-width:46ch;transition:opacity .5s}#pitend.dim .pe{opacity:0;pointer-events:none}
+#pitend h2{margin:0 0 8px;font-size:22px}#pitend p{margin:0 0 18px;color:var(--dim);font-size:14px}
+#pitend .row{justify-content:center;gap:10px}
+#pitend .go{font-size:15px;font-weight:700;padding:10px 20px;border-radius:999px;background:var(--acc);color:#04201a;text-decoration:none}
+#pitend .go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#pitend button{font-size:14px;padding:9px 16px}
 .tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap;text-shadow:0 1px 5px #000,0 0 2px #000;will-change:transform}
 .tag b{display:block;font-weight:600}
 .tag span{display:block;max-width:220px;white-space:normal;background:rgba(0,0,0,.55);border-radius:10px;padding:3px 8px;margin-bottom:3px;text-shadow:none}
@@ -123,6 +130,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 <div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button>Send</button></form></div>
 <div id="fight"><button id="punchl" aria-label="Punch with the left arm">L</button><button id="punchr" aria-label="Punch with the right arm">R</button></div>
 <button id="standbtn" hidden>Stand up</button>
+<div id="pitend" role="dialog" aria-modal="true" aria-labelledby="pitendh" hidden><div class="pe"><h2 id="pitendh">The bottom of the pit</h2><p>The pit empties into the Shred Hole. Your cart goes down the tube to the fan, and what comes out is sent on to World Builder or the Garden of Delight.</p><div class="row"><a id="pitgo" class="go" href="https://linglab.org/tunnel/">Go down the Shred Hole</a><button id="pitback">Climb back up</button></div></div></div>
 <div id="joy"><div id="knob"></div></div>
 <section id="panel" aria-label="Settings">
 <button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl">Settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span></button>
@@ -219,7 +227,7 @@ float iBox(vec3 ro,vec3 rd,vec3 c,vec3 hs,out vec3 n){
 // row 2 (tilt, fall direction x,z), row 3 (left and right arm reach), rows 4-5 a box around everything (min, max).
 // Each set has its own place and turn, so it can ride the cart or lie where it fell: rows 6-11 position and style,
 // 12-17 half sizes, 18-23 its right (x) axis, 24-29 its up (y) axis; its front is up x right.
-vec2 gAP,gAF;int gAK,gTN,gAFM,gFM;float gASlot,gSlot,gTl,gEL,gER;
+vec2 gAP,gAF;int gAK,gTN,gAFM,gFM;float gASlot,gSlot,gTl,gEL,gER,gDY;
 vec3 gBmin,gBmax;
 vec4 gT0[6],gT1[6],gT2[6],gT3[6];
 mat3 gR,gRi;vec3 gPiv;
@@ -229,7 +237,7 @@ void loadAv(int a){
   vec4 A=texelFetch(uScene,ivec2(a,0),0),B=texelFetch(uScene,ivec2(a,1),0),C=texelFetch(uScene,ivec2(a,2),0),E=texelFetch(uScene,ivec2(a,3),0);
   gBmin=texelFetch(uScene,ivec2(a,4),0).xyz;gBmax=texelFetch(uScene,ivec2(a,5),0).xyz;
   gAP=A.xy;gAF=A.zw;gAK=int(B.x+0.5);gAFM=int(floor(B.y+0.5));gASlot=B.z;gTN=int(B.w+0.5);
-  gTl=C.x;gEL=E.x;gER=E.y;
+  gTl=C.x;gDY=C.w;gEL=E.x;gER=E.y;
   // a knocked cart tips over the bottom edge on the side it was hit toward
   if(abs(gTl)>1e-4){vec3 fd=vec3(C.y,0.,C.z);gR=rotAxis(vec3(fd.z,0.,-fd.x),gTl);gRi=transpose(gR);gPiv=vec3(gAP.x,0.,gAP.y)+fd*0.34*sign(gTl);}
   for(int i=0;i<6;i++){if(i>=gTN)break;gT0[i]=texelFetch(uScene,ivec2(a,6+i),0);gT1[i]=texelFetch(uScene,ivec2(a,12+i),0);gT2[i]=texelFetch(uScene,ivec2(a,18+i),0);gT3[i]=texelFetch(uScene,ivec2(a,24+i),0);}
@@ -377,7 +385,8 @@ vec2 sdArms(vec3 lp){
   return res;
 }
 vec2 mapAv(vec3 p,bool detail){
-  vec3 cp=abs(gTl)>1e-4?gPiv+gRi*(p-gPiv):p;   // the cart itself in its upright frame
+  vec3 pp=p-vec3(0.,gDY,0.);                    // gDY: how far the cart has dropped (it falls if it leaves the ledge)
+  vec3 cp=abs(gTl)>1e-4?gPiv+gRi*(pp-gPiv):pp;   // the cart itself in its upright frame
   vec3 o=cp-bP();vec3 lp=vec3(dot(o,bR()),o.y,dot(o,bF()));
   vec2 res=opU(sdCart(lp),sdArms(lp));
   if(detail){gTV=-1;gLP=lp;}
@@ -475,7 +484,7 @@ float hitAvs(vec3 ro,vec3 rd,float tmax,int steps,bool detail,bool skip0,out boo
   for(int a=0;a<8;a++){
     if(a>=uNAv)break;if(a==0&&skip0)continue;
     loadAv(a);float h;bool tl=abs(gTl)>1e-4;
-    if(gAK==1){vec3 o=tl?gPiv+gRi*(ro-gPiv):ro,d=tl?gRi*rd:rd,n;h=iPillar(o,d,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=tl?gR*n:n;}}
+    if(gAK==1){vec3 r0=ro-vec3(0.,gDY,0.),o=tl?gPiv+gRi*(r0-gPiv):r0,d=tl?gRi*rd:rd,n;h=iPillar(o,d,n);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=true;pn=tl?gR*n:n;}}
     else{h=hitAvatar(ro,rd,tmax,steps,false);if(h>0.&&h<tmax){tmax=h;best=h;bi=a;pil=false;}}
   }
   if(bi>=0&&detail){loadAv(bi);gFM=gAFM;gSlot=gASlot;
@@ -1085,15 +1094,21 @@ joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend
 
 const apo=()=>P.width/2;
 function collide(){
-  if(bot.on){const dx=cam.x-bot.x,dz=cam.z-bot.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4){cam.x=bot.x+dx*0.9/d;cam.z=bot.z+dz*0.9/d;}}
-  for(const p of peers.values()){if(!p.st)continue;const dx=cam.x-p.dx,dz=cam.z-p.dz,d=Math.hypot(dx,dz);if(d<0.9){const k=d<1e-4?0:0.9/d;cam.x=d<1e-4?p.dx+0.9:p.dx+dx*k;cam.z=d<1e-4?p.dz:p.dz+dz*k;}}
+  if(me.dy<0)return;                                   // falling: nothing to bump into
+  if(bot.on&&!(bot.dy<0)){const dx=cam.x-bot.x,dz=cam.z-bot.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4){cam.x=bot.x+dx*0.9/d;cam.z=bot.z+dz*0.9/d;}}
+  for(const p of peers.values()){if(!p.st||p.dy<0)continue;const dx=cam.x-p.dx,dz=cam.z-p.dz,d=Math.hypot(dx,dz);
+    // roll into a cart that is lying down and it gets shoved the way you are going (their side moves them)
+    if(d<0.96&&me.mv&&me.state==='up'&&(p.dtilt||0)>1.2&&-(dx*me.mv[0]+dz*me.mv[1])>0.3*d&&nowS()-(p.shoveT||0)>0.12){
+      p.shoveT=nowS();send({t:'hit',to:p.id,dx:Math.round(me.mv[0]*1000)/1000,dz:Math.round(me.mv[1]*1000)/1000});}
+    if(d<0.9){const k=d<1e-4?0:0.9/d;cam.x=d<1e-4?p.dx+0.9:p.dx+dx*k;cam.z=d<1e-4?p.dz:p.dz+dz*k;}}
   if(P.room==='ball'){const R=P.ballD/2,rf=Math.sqrt(R*R-R*R/4)-0.55,d=Math.hypot(cam.x,cam.z);if(d>rf){cam.x*=rf/d;cam.z*=rf/d;}
     if(P.center>0){const d2=Math.hypot(cam.x,cam.z);if(d2<0.75){const k=d2<1e-4?1:0.75/d2;cam.x=d2<1e-4?0.75:cam.x*k;cam.z*=d2<1e-4?0:k;}}return;}
   if(P.room==='oct'){
     // the hall: walk through an open door, stop at the lip of the pit
     const A0=apo(),hw=doorHW(),pass=door.v>0.9,[ex,ez]=doorE();let al=cam.x*ex+cam.z*ez,sd=-cam.x*ez+cam.z*ex;
+    if(al>A0+HALL.HL&&!xrSession)return;               // out on the ledge: no rail, and past its end or sides you fall
     if(al>A0-0.55&&Math.abs(sd)<hw&&(pass||al>A0)){
-      const m=hw-0.42;sd=Math.max(-m,Math.min(m,sd));if(!pass)al=Math.max(al,A0+0.45);al=Math.min(al,A0+HALL.HL+HALL.LEDGE-0.45);
+      const m=hw-0.42;sd=Math.max(-m,Math.min(m,sd));if(!pass)al=Math.max(al,A0+0.45);if(xrSession)al=Math.min(al,A0+HALL.HL+HALL.LEDGE-0.45);
       if(al>A0-0.55){cam.x=al*ex-sd*ez;cam.z=al*ez+sd*ex;return;}
     }
   }
@@ -1417,10 +1432,11 @@ function frame(now){
   if(keys.has('d'))mr+=1;if(keys.has('a'))mr-=1;
   if(keys.has('arrowleft')){cam.yaw-=1.6*dt;dirty=true;}if(keys.has('arrowright')){cam.yaw+=1.6*dt;dirty=true;}
   mf-=jv[1];mr+=jv[0];
-  if(me.state!=='up'){mf=0;mr=0;}
-  if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.x+=(sy*mf+cy*mr)*sp;cam.z+=(-cy*mf+sy*mr)*sp;dirty=true;}
+  if(me.state!=='up'||me.dy<0){mf=0;mr=0;}
+  me.mv=null;
+  if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),mx=sy*mf+cy*mr,mz=-cy*mf+sy*mr,ml=Math.hypot(mx,mz)||1;cam.x+=mx*sp;cam.z+=mz*sp;me.mv=[mx/ml,mz/ml];dirty=true;}
   boxTick(dt);botTick(dt);doorTick(dt);
-  collide();
+  collide();pitTick(dt);
   netTick(now,dt);skyTick();
   audioTick();
   if(resize){resize=false;size();}
@@ -1450,12 +1466,12 @@ function draw(blend,xr){
   let eye=[cam.x+bf[0]*0.03,1.6,cam.z+bf[2]*0.03],skip=1;
   if(xr){eye=xr.eye;}
   else if(P.view==='orbit'){
-    const tg=[cam.x,1.25,cam.z],R=P.ballD/2,A=apo();let dist=2.6,q=tg;
-    const inside=v=>{if(v[1]<0.2)return false;
+    const tg=[cam.x,1.25+(me.dy||0),cam.z],R=P.ballD/2,A=apo();let dist=2.6,q=tg;
+    const inside=v=>{if(v[1]<0.2&&!(me.dy<0))return false;
       if(P.room==='ball')return Math.hypot(v[0],v[1]-P.ballD/4,v[2])<R-0.3;
       const w=whereIs(v[0],v[2]);
       if(w.rg===1)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door.v>0.9);
-      if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>0.2&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2;
+      if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>(me.dy<0?-PIT_DEPTH:0.2)&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2&&w.al>apo()+HALL.HL+(v[1]<0?0.2:-9);
       if(v[1]>P.height-0.2)return false;
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
     for(let k=0;k<40;k++){q=[tg[0]-f[0]*dist,tg[1]-f[1]*dist,tg[2]-f[2]*dist];if(inside(q))break;dist*=0.92;}
@@ -1465,6 +1481,7 @@ function draw(blend,xr){
     const pv=[cam.x+me.fd[0]*0.34*Math.sign(me.tilt),0,cam.z+me.fd[1]*0.34*Math.sign(me.tilt)],rel=tiltRot([eye[0]-pv[0],eye[1],eye[2]-pv[2]],me.fd,me.tilt);
     eye=[pv[0]+rel[0],rel[1],pv[2]+rel[2]];f=tiltRot(f,me.fd,me.tilt);r=tiltRot(r,me.fd,me.tilt);u=tiltRot(u,me.fd,me.tilt);
   }
+  if(!xr&&me.dy<0&&P.view!=='orbit')eye=[eye[0],eye[1]+me.dy,eye[2]];
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   {const w=whereIs(eye[0],eye[2]),de=doorE();gl.uniform1i(U.uRg0,w.rg);gl.uniform1f(U.uDoor,P.room==='oct'?door.v:0);gl.uniform1f(U.uHW,doorHW());
    gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());gl.uniform1f(U.uSkyOn,skyOn?1:0);gl.uniform1f(U.uSkyT,performance.now()/1000);
@@ -1519,13 +1536,13 @@ const SC_W=8,SC_H=30,scData=new Float32Array(SC_W*SC_H*4);
 const sceneTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,sceneTex);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,SC_W,SC_H,0,gl.RGBA,gl.FLOAT,null);
 for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-function putAv(i,x,z,yaw,kind,fm,slot,tvs,tilt,fd,eL,eR){
+function putAv(i,x,z,yaw,kind,fm,slot,tvs,tilt,fd,eL,eR,dy=0){
   const o=row=>(row*SC_W+i)*4;if(kind===1)tvs=[];
   scData.set([x,z,Math.sin(yaw),-Math.cos(yaw)],o(0));
   scData.set([kind,fm,slot,tvs.length],o(1));
-  const fl=Math.hypot(fd[0],fd[1])||1;scData.set([tilt,fd[0]/fl,fd[1]/fl,0],o(2));scData.set([eL,eR,0,0],o(3));
+  const fl=Math.hypot(fd[0],fd[1])||1;scData.set([tilt,fd[0]/fl,fd[1]/fl,dy],o(2));scData.set([eL,eR,0,0],o(3));
   // a box around everything: the cart (wherever it has tipped) and each set (wherever it lies)
-  const lo=[x-1.5,-0.05,z-1.5],hi=[x+1.5,2.4,z+1.5];
+  const lo=[x-1.5,-0.05+dy,z-1.5],hi=[x+1.5,2.4+dy,z+1.5];
   tvs.forEach((t,j)=>{
     scData.set([t.p[0],t.p[1],t.p[2],t.k],o(6+j));scData.set([t.h[0],t.h[1],t.h[2],0],o(12+j));scData.set([t.X[0],t.X[1],t.X[2],0],o(18+j));scData.set([t.Y[0],t.Y[1],t.Y[2],0],o(24+j));
     const r=Math.hypot(t.h[0],t.h[1],t.h[2])+0.45;for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],t.p[a]-r);hi[a]=Math.max(hi[a],t.p[a]+r);}
@@ -1534,16 +1551,18 @@ function putAv(i,x,z,yaw,kind,fm,slot,tvs,tilt,fd,eL,eR){
 }
 const peers=new Map();
 function peerMode(p){const s=p.st&&p.st.scr;return s==='off'?-1:(s==='live'||s==='fb')&&p.vidOk?1:0;}
+// the sets as drawn: the ones on a falling cart fall with it; loose ones far down the pit are left out
+const dropTVs=(R,list,dy)=>R.mode==='off'?list.filter(b=>b.p[1]>-40):dy?list.map(b=>({...b,p:[b.p[0],b.p[1]+dy,b.p[2]]})):list;
 function fillScene(fm){
   let i=0;
   const t=performance.now()/1000;
-  if(P.you){const pil=P.av==='pillar',ra=rigArms(me.rig);
-    putAv(i++,cam.x,cam.z,cam.yaw,pil?1:0,fm,0,pil?[]:rigTVs(me.rig,cam.x,cam.z,cam.yaw,myCart,me.tilt,me.fd),me.tilt,me.fd,Math.max(reach(t-me.pl),ra),Math.max(reach(t-me.pr),ra));}
-  if(bot.on&&i<SC_W){const ra=rigArms(bot.rig);
-    putAv(i++,bot.x,bot.z,bot.yaw,0,0,0,rigTVs(bot.rig,bot.x,bot.z,bot.yaw,bot.cart,bot.tilt,bot.fd),bot.tilt,bot.fd,Math.max(reach(t-bot.pl),ra),Math.max(reach(t-bot.pr),ra));}
-  for(const p of peers.values()){if(i>=SC_W)break;if(!p.st)continue;
-    const pil=p.cart&&p.cart.av==='pillar',rg=p.rig||mkRig(),ra=rigArms(rg),cart=p.cart||{n:6};
-    putAv(i++,p.dx,p.dz,p.dyaw,pil?1:0,peerMode(p),p.slot,pil?[]:rigTVs(rg,p.dx,p.dz,p.dyaw,cart,p.dtilt||0,p.fd||[0,1]),p.dtilt||0,p.fd||[0,1],Math.max(reach(t-(p.pl||-9)),ra),Math.max(reach(t-(p.pr||-9)),ra));}
+  if(P.you){const pil=P.av==='pillar',ra=rigArms(me.rig),dy=me.dy||0;
+    putAv(i++,cam.x,cam.z,cam.yaw,pil?1:0,fm,0,pil?[]:dropTVs(me.rig,rigTVs(me.rig,cam.x,cam.z,cam.yaw,myCart,me.tilt,me.fd),dy),me.tilt,me.fd,Math.max(reach(t-me.pl),ra),Math.max(reach(t-me.pr),ra),dy);}
+  if(bot.on&&i<SC_W){const ra=rigArms(bot.rig),dy=bot.dy||0;
+    putAv(i++,bot.x,bot.z,bot.yaw,0,0,0,dropTVs(bot.rig,rigTVs(bot.rig,bot.x,bot.z,bot.yaw,bot.cart,bot.tilt,bot.fd),dy),bot.tilt,bot.fd,Math.max(reach(t-bot.pl),ra),Math.max(reach(t-bot.pr),ra),dy);}
+  for(const p of peers.values()){if(i>=SC_W)break;if(!p.st||p.dy<-PIT_DEPTH)continue;
+    const pil=p.cart&&p.cart.av==='pillar',rg=p.rig||mkRig(),ra=rigArms(rg),cart=p.cart||{n:6},dy=p.dy||0;
+    putAv(i++,p.dx,p.dz,p.dyaw,pil?1:0,peerMode(p),p.slot,pil?[]:dropTVs(rg,rigTVs(rg,p.dx,p.dz,p.dyaw,cart,p.dtilt||0,p.fd||[0,1]),dy),p.dtilt||0,p.fd||[0,1],Math.max(reach(t-(p.pl||-9)),ra),Math.max(reach(t-(p.pr||-9)),ra),dy);}
   gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,sceneTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,SC_W,SC_H,gl.RGBA,gl.FLOAT,scData);gl.activeTexture(gl.TEXTURE0);
   return i;
 }
@@ -1814,7 +1833,7 @@ function netAfterDraw(now){
   // name tags over each cart (with their last chat line)
   const v=lastView,ch=cv.clientHeight,cw=cv.clientWidth;
   for(const p of peers.values()){
-    if(!p.st||!v||xrSession){p.tag.hidden=true;continue;}
+    if(!p.st||!v||xrSession||p.dy<-2){p.tag.hidden=true;continue;}
     if(p.sayUntil&&now>p.sayUntil){p.sayUntil=0;p.sayEl.textContent='';}
     const top=p.cart&&p.cart.av==='pillar'?2.45:2.15,tl=p.dtilt||0,fd=p.fd||[0,1];let q=[p.dx,top,p.dz];
     if(Math.abs(tl)>1e-3){const sg=Math.sign(tl),pv=[p.dx+fd[0]*0.34*sg,p.dz+fd[1]*0.34*sg],rel=tiltRot([p.dx-pv[0],top,p.dz-pv[1]],fd,tl);q=[pv[0]+rel[0],Math.max(0.5,rel[1]),pv[1]+rel[2]];}
@@ -1848,7 +1867,7 @@ function netAfterDraw(now){
 // You and Rerun (the sparring bot) are "fighters"; everyone else's cart follows what their own browser reports.
 const PUNCH=0.3,REACH_AT=0.1,PICK=0.95;
 const reach=t=>t<0||t>PUNCH?0:t<REACH_AT?Math.sin(t/REACH_AT*Math.PI/2):t<0.16?1:Math.cos((t-0.16)/(PUNCH-0.16)*Math.PI/2);
-const mkFighter=()=>({pl:-9,pr:-9,bal:0,vx:0,vz:0,tilt:0,tv:0,fd:[0,1],state:'up',wob:0,wobT:-9,downAt:0,checkL:false,checkR:false,rig:mkRig()});
+const mkFighter=()=>({pl:-9,pr:-9,bal:0,vx:0,vz:0,tilt:0,tv:0,fd:[0,1],state:'up',wob:0,wobT:-9,downAt:0,checkL:false,checkR:false,dy:0,dvy:0,rig:mkRig()});
 const me=mkFighter();
 const nowS=()=>performance.now()/1000;
 function punch(side){
@@ -1865,22 +1884,25 @@ function gloveFrom(x,z,yaw,side){const sx=side==='r'?1:-1,sy=Math.sin(yaw),cy=Ma
 function checkLanded(side){
   const g=gloveFrom(cam.x,cam.z,cam.yaw,side);let best=null,bd=1e9;
   if(online)for(const p of peers.values()){
-    if(!p.st||(p.cart&&p.cart.av==='pillar')||Math.abs(p.dtilt||0)>0.6)continue;
-    const d=Math.hypot(g[0]-p.dx,g[1]-p.dz);if(d<0.56&&d<bd){bd=d;best=p;}
+    if(!p.st||(p.cart&&p.cart.av==='pillar')||p.dy<0)continue;
+    const tl=Math.abs(p.dtilt||0);if(tl>0.6&&tl<1.2)continue;                 // on its way over: nothing to hit
+    const d=Math.hypot(g[0]-p.dx,g[1]-p.dz);if(d<(tl>1.2?0.9:0.56)&&d<bd){bd=d;best=p;}
   }
-  if(bot.on&&bot.state==='up'){const d=Math.hypot(g[0]-bot.x,g[1]-bot.z);if(d<0.56&&d<bd){bd=d;best=bot;}}
+  if(bot.on&&!(bot.dy<0)&&(bot.state==='up'||bot.state==='down')){const d=Math.hypot(g[0]-bot.x,g[1]-bot.z);if(d<(bot.state==='down'?0.9:0.56)&&d<bd){bd=d;best=bot;}}
   if(!best)return;
   const bx=best===bot?bot.x:best.dx,bz=best===bot?bot.z:best.dz;
   let dx=bx-cam.x,dz=bz-cam.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
   clank(bx,bz,false);
   if(best===bot){botHit(dx,dz);return;}
   send({t:'hit',to:best.id,dx:Math.round(dx*1000)/1000,dz:Math.round(dz*1000)/1000});
+  if((best.dtilt||0)>1.2){best.shoveT=nowS();return;}                          // already down: that was a shove
   best.dtilt=(best.dtilt||0)+0.12;best.fd=[dx,dz];   // a little give right away; their own state follows
 }
 // a landed punch on fighter F (standing at pos): shove, wobble, and over it goes once the wobble is full
 function takeHit(F,pos,dx,dz,k=0.36){
-  if(F.state!=='up')return false;
   const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+  if(F.state==='down'){F.vx+=dx;F.vz+=dz;F.shovedAt=nowS();dirty=true;return false;}   // lying down: it slides along the floor
+  if(F.state!=='up')return false;
   F.vx+=dx*1.7;F.vz+=dz*1.7;F.bal+=k;F.fd=[dx,dz];F.wob=0.10+F.bal*0.16;F.wobT=nowS();
   if(F.bal>=1){F.state='falling';F.tv=1.2;F.tilt=Math.max(F.tilt,0.1);dirty=true;return true;}
   dirty=true;return false;
@@ -1897,7 +1919,44 @@ function onHit(from,dx,dz){
     if(from==='bot')botEvent('[You just knocked them over. Gloat a little.]');
   }
 }
-function standUp(){if(me.state==='down'){me.state='rising';dirty=true;}}
+function standUp(){if(me.state==='down'&&!(me.dy<0)){me.state='rising';dirty=true;}}
+// ---- over the edge: whatever leaves the ledge falls into the pit ----
+const PIT_DEPTH=150;
+function overPit(x,z){if(P.room!=='oct')return false;const w=whereIs(x,z);return w.rg===2&&!(w.al<P.width/2+HALL.HL+HALL.LEDGE&&Math.abs(w.sd)<doorHW());}
+// o.dy is how far o has dropped (0 on a floor); returns true on the frame the fall starts
+function dropTick(o,x,z,dt){
+  if(overPit(x,z)){const first=!(o.dy<0);o.dvy=Math.max(-55,(o.dvy||0)-9.8*dt);o.dy=Math.max(-PIT_DEPTH-20,(o.dy||0)+o.dvy*dt-(first?1e-3:0));dirty=true;return first;}
+  if(o.dy){o.dy=0;o.dvy=0;dirty=true;}return false;
+}
+// you: the fall, the dark closing in, then the choice at the bottom
+function pitTick(dt){
+  const el=$('pitend');
+  if(dropTick(me,cam.x,cam.z,dt)){
+    // keep the way you were going, so the cart clears the ledge
+    const [ex,ez]=doorE(),w=whereIs(cam.x,cam.z),hw=doorHW(),cs=Math.max(-hw,Math.min(hw,w.sd)),ca=Math.min(w.al,P.width/2+HALL.HL+HALL.LEDGE);
+    let ox=(w.al-ca)*ex-(w.sd-cs)*ez,oz=(w.al-ca)*ez+(w.sd-cs)*ex;const l=Math.hypot(ox,oz)||1;me.fo=[ox/l,oz/l];
+    $('standbtn').hidden=true;
+    if(online)chatLine('','You went over the edge.',true);
+    if(bot.on)botEvent('[They just went over the ledge and are falling into the pit.]',true);
+  }
+  if(!(me.dy<0)){if(!el.hidden&&!el.dataset.hold)el.hidden=true;return;}
+  if(me.dy>-3){cam.x+=me.fo[0]*0.7*dt;cam.z+=me.fo[1]*0.7*dt;}
+  if(me.dy<-28){el.hidden=false;el.style.opacity=Math.min(1,(-me.dy-28)/34).toFixed(3);el.classList.toggle('dim',me.dy>-62);}
+  if(me.dy<=-62&&!el.dataset.hold){
+    el.dataset.hold='1';me.dy=-62;me.dvy=0;el.style.opacity='1';el.classList.remove('dim');
+    const n=Math.max(1,Math.min(6,myCart.n|0)),host=/(^|\.)linglab\.org$|^samuelling\.github\.io$/.test(location.hostname);
+    const a=$('pitgo');a.href='https://linglab.org/tunnel/?from=funhaus&sets='+n+'&styles='+myCart.styles.slice(0,n).join('')+'&av='+(P.av==='pillar'?'pillar':'stack');
+    if(host)a.removeAttribute('target');else{a.target='_blank';a.rel='noopener';}
+    a.focus();
+  }
+  if(el.dataset.hold){me.dy=-62;me.dvy=0;}
+}
+$('pitback').addEventListener('click',()=>{
+  const [ex,ez]=doorE(),al=P.width/2+HALL.HL-1.5,el=$('pitend');
+  cam.x=al*ex;cam.z=al*ez;cam.yaw=Math.atan2(ex,-ez);cam.pitch=-0.08;
+  Object.assign(me,{dy:0,dvy:0,state:'up',tilt:0,tv:0,bal:0,vx:0,vz:0,wob:0});me.rig=mkRig();
+  delete el.dataset.hold;el.hidden=true;dirty=true;
+});
 // a fighter's body each frame: knockback slides, wobble rings down, a falling cart speeds up until it lands on its
 // side; rising tips it back up, then it rebuilds its stack before it can move again
 function fighterTick(F,pos,dt,cart,yaw){
@@ -1921,7 +1980,7 @@ function boxTick(dt){
   if(me.checkR&&t-me.pr>=REACH_AT){me.checkR=false;checkLanded('r');}
   if(me.doorAt&&t>=me.doorAt){me.doorAt=0;tryDoor();}
   fighterTick(me,cam,dt,P.av==='pillar'?null:myCart,cam.yaw);
-  if(me.state==='down'&&t-me.downAt>15)standUp();
+  if(me.state==='down'&&t-me.downAt>15&&t-(me.shovedAt||0)>2&&!(me.dy<0))standUp();
   $('standbtn').hidden=me.state!=='down';
   for(const p of peers.values()){
     for(const k of ['pl','pr'])if(p[k]&&t-p[k]<PUNCH+0.05)dirty=true;
@@ -1929,6 +1988,7 @@ function boxTick(dt){
     if(Math.abs(tt-cur)>1e-3){p.dtilt=cur+(tt-cur)*Math.min(1,dt*12);dirty=true;}
     if(p.st&&p.st.fx!=null&&(p.st.fx||p.st.fz))p.fd=[p.st.fx,p.st.fz];
     const down=tt>1.4;if(down&&!p.wasDown)chatLine('',(p.name||'Someone')+' is down.',true);p.wasDown=down;
+    if(p.st&&dropTick(p,p.dx,p.dz,dt)){const nm=p.name||'Someone';chatLine('',t-(p.shoveT||0)<2.5?`You sent ${nm} over the edge.`:`${nm} went over the edge.`,true);}
     if(p.st&&!(p.cart&&p.cart.av==='pillar')){
       // their sets spill and get rebuilt here too, from how far over they are; close enough to what they see
       if(!p.rig)p.rig=mkRig();
@@ -1954,10 +2014,11 @@ const v3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-
   n:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];},mix:(a,b,s)=>[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s,a[2]+(b[2]-a[2])*s]};
 function orth(b){b.X=v3.n(b.X);b.Y=v3.n(v3.sub(b.Y,v3.k(b.X,v3.dot(b.X,b.Y))));}
 // keep a loose set inside wherever it is (room, hall, ledge)
-function clampXZ(x,z,m){
+function clampXZ(x,z,m,free){
   if(P.room==='ball'){const R=P.ballD/2*0.86-m,d=Math.hypot(x,z);return d>R?[x*R/d,z*R/d]:[x,z];}
   const w=whereIs(x,z),A=P.width/2;
   if(w.rg>0||(w.al>A-m&&Math.abs(w.sd)<doorHW()&&door.v>0.9)){const [ex,ez]=doorE(),hw=doorHW()-m;
+    if(free&&w.al>A+HALL.HL)return [x,z];              // the ledge has no rail
     const sd=Math.max(-hw,Math.min(hw,w.sd)),al=Math.min(w.al,A+HALL.HL+HALL.LEDGE-m);return [al*ex-sd*ez,al*ez+sd*ex];}
   for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides,dx=Math.cos(ph),dz=Math.sin(ph),s=x*dx+z*dz;if(s>A-m){x-=dx*(s-A+m);z-=dz*(s-A+m);}}
   return [x,z];
@@ -1965,6 +2026,8 @@ function clampXZ(x,z,m){
 function rigTick(R,dt,x,z,yaw,cart,tilt,fd,tv,mayBuild){
   if(!cart){R.mode='on';return;}
   const t=nowS();
+  {const mx=x-(R.lx??x),mz=z-(R.lz??z);R.lx=x;R.lz=z;      // a cart shoved along the floor takes its heap of sets with it
+   if(R.mode==='off'&&(mx||mz)&&Math.hypot(mx,mz)<0.5)for(const b of R.bodies)if(b.p[1]>-0.5){b.p[0]+=mx;b.p[2]+=mz;}}
   if(R.mode==='on'&&tilt>0.55){
     // spill: every set leaves with the cart's swing, plus a kick of its own
     const sg=Math.sign(tilt),pv=[x+fd[0]*0.34*sg,0,z+fd[1]*0.34*sg],ax=[fd[1],0,-fd[0]],w=Math.min(3,Math.max(1.2,tv))*0.55;
@@ -1977,21 +2040,22 @@ function rigTick(R,dt,x,z,yaw,cart,tilt,fd,tv,mayBuild){
   if(R.mode==='off'){
     let moving=false;
     for(const b of R.bodies){
+      if(b.p[1]<-200)continue;                           // long gone down the pit
       b.v[1]-=9.8*dt;b.p=v3.add(b.p,v3.k(b.v,dt));
       b.X=v3.add(b.X,v3.k(v3.x(b.w,b.X),dt));b.Y=v3.add(b.Y,v3.k(v3.x(b.w,b.Y),dt));orth(b);
       const Z=v3.x(b.Y,b.X),ey=Math.abs(b.X[1])*b.h[0]+Math.abs(b.Y[1])*b.h[1]+Math.abs(Z[1])*b.h[2];
-      if(b.p[1]<ey){
+      if(b.p[1]<ey&&b.p[1]>ey-0.6&&!overPit(b.p[0],b.p[2])){
         b.p[1]=ey;if(b.v[1]<0)b.v[1]*=-0.22;b.v[0]*=Math.exp(-5*dt);b.v[2]*=Math.exp(-5*dt);b.w=v3.k(b.w,Math.exp(-4*dt));
         // roll toward lying on its nearest face
         let best=null,bd=-2;for(const a of [b.X,b.Y,Z,v3.k(b.X,-1),v3.k(b.Y,-1),v3.k(Z,-1)]){if(-a[1]>bd){bd=-a[1];best=a;}}
         b.w=v3.add(b.w,v3.k(v3.x(best,[0,-1,0]),14*dt));
       }
       b.w=v3.k(b.w,Math.exp(-0.6*dt));
-      const c=clampXZ(b.p[0],b.p[2],Math.max(b.h[0],b.h[2])+0.05);if(c[0]!==b.p[0]||c[1]!==b.p[2]){b.p[0]=c[0];b.p[2]=c[1];b.v[0]*=-0.3;b.v[2]*=-0.3;}
+      const c=clampXZ(b.p[0],b.p[2],Math.max(b.h[0],b.h[2])+0.05,true);if(c[0]!==b.p[0]||c[1]!==b.p[2]){b.p[0]=c[0];b.p[2]=c[1];b.v[0]*=-0.3;b.v[2]*=-0.3;}
       if(Math.abs(b.v[0])+Math.abs(b.v[1])+Math.abs(b.v[2])+Math.abs(b.w[0])+Math.abs(b.w[1])+Math.abs(b.w[2])>0.02)moving=true;
     }
     if(moving)dirty=true;
-    if(mayBuild&&Math.abs(tilt)<0.03){R.mode='build';R.t0=t;R.n=R.bodies.length;R.from=R.bodies.map(b=>({p:b.p.slice(),X:b.X.slice(),Y:b.Y.slice()}));dirty=true;}
+    if(mayBuild&&Math.abs(tilt)<0.03){R.mode='build';R.t0=t;R.n=R.bodies.length;R.from=R.bodies.map(b=>({p:[b.p[0],Math.max(b.p[1],-2),b.p[2]],X:b.X.slice(),Y:b.Y.slice()}));dirty=true;}
   }
   if(R.mode==='build'){dirty=true;if(t-R.t0>R.n*PICK+0.2)R.mode='on';}
 }
@@ -2273,7 +2337,10 @@ function botTick(dt){
   if(!bot.on)return;
   const t=nowS();
   fighterTick(bot,bot,dt,bot.cart,bot.yaw);
-  if(bot.state==='down'&&t-bot.downAt>3+Math.random()*0.05)bot.state='rising';
+  if(dropTick(bot,bot.x,bot.z,dt)){chatLine('','Rerun went over the edge.',true);botEvent('[You have just been shoved off the ledge and are falling into the pit. Last words, quick.]',true);}
+  if(bot.dy<0){if(bot.dy<-PIT_DEPTH){botToggle();chatLine('','Rerun is gone down the pit. "Bring in Rerun" rolls in another.',true);}return;}
+  // it gets up after a few seconds, unless it is being shoved along
+  if(bot.state==='down'&&t-bot.downAt>3+Math.random()*0.05&&(t-(bot.shovedAt||0)>1.2||t-bot.downAt>40))bot.state='rising';
   if(bot.checkL&&t-bot.pl>=REACH_AT){bot.checkL=false;botLanded('l');}
   if(bot.checkR&&t-bot.pr>=REACH_AT){bot.checkR=false;botLanded('r');}
   if(bot.state==='up'){
@@ -2292,8 +2359,8 @@ function botTick(dt){
     }
   }
   // keep out of you and inside the room
-  const dx=bot.x-cam.x,dz=bot.z-cam.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4){bot.x=cam.x+dx*0.9/d;bot.z=cam.z+dz*0.9/d;}
-  const c=clampXZ(bot.x,bot.z,0.55);bot.x=c[0];bot.z=c[1];
+  const dx=bot.x-cam.x,dz=bot.z-cam.z,d=Math.hypot(dx,dz);if(d<0.9&&d>1e-4&&!(me.dy<0)){bot.x=cam.x+dx*0.9/d;bot.z=cam.z+dz*0.9/d;if(bot.state==='down')bot.shovedAt=t;}
+  const c=clampXZ(bot.x,bot.z,0.55,bot.state==='down');bot.x=c[0];bot.z=c[1];   // lying down, it can be pushed off the ledge
   for(const k of ['pl','pr'])if(t-bot[k]<PUNCH+0.05)dirty=true;
 }
 function botLanded(side){
@@ -2303,7 +2370,7 @@ function botLanded(side){
 // Rerun's name tag (and what it last said) over its cart
 function botAfterDraw(now){
   if(!bot.on||!bot.tag)return;
-  const v=lastView;if(!v||xrSession){bot.tag.hidden=true;return;}
+  const v=lastView;if(!v||xrSession||bot.dy<-2){bot.tag.hidden=true;return;}
   if(bot.sayUntil&&now>bot.sayUntil){bot.sayUntil=0;bot.sayEl.textContent='';}
   const tl=bot.tilt,top=2.15;let q=[bot.x,top,bot.z];
   if(Math.abs(tl)>1e-3){const sg=Math.sign(tl),pv=[bot.x+bot.fd[0]*0.34*sg,bot.z+bot.fd[1]*0.34*sg],r=tiltRot([bot.x-pv[0],top,bot.z-pv[1]],bot.fd,tl);q=[pv[0]+r[0],Math.max(0.5,r[1]),pv[1]+r[2]];}
