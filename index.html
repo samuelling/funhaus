@@ -205,11 +205,11 @@ uniform float uDoor,uHW,uSkyOn,uSkyT;uniform vec2 uE;uniform int uDW,uRg0;unifor
 // the second door, opposite the first: a hallway (region 3) to the Feeding Room (region 4), walled with stacks of sets
 uniform float uDoor2;uniform vec2 uE2;uniform int uDW2;uniform sampler2D uCells,uThumbs;
 // two more doors, on the walls between: a hall (5) to the Forest (6), a meditation room walled with screens showing one
-// projected forest; and a hall (7) to the Bobo room (8), full of inflatable punching dolls (their tilts in uBobo)
+// projected forest; and a hall (7) to the Rainboa Room (8), full of inflatable punching dolls (their tilts in uBobo)
 uniform float uDoor3,uDoor4;uniform vec2 uE3,uE4;uniform int uDW3,uDW4;uniform sampler2D uBobo;
 const float HH=2.8,HL=14.,PW=10.,TOP=90.,DEPTH=150.,LEDGE=2.6;
 const float HL2=10.,FD=22.,FW=9.,FH=9.;   // second hall length; the Feeding Room's depth, half width, ceiling
-const float HL3=8.,FD3=14.,FW3=7.,FH3=5.,HL4=8.,FD4=16.,FW4=8.,FH4=5.;   // the Forest's and the Bobo room's halls and rooms
+const float HL3=8.,FD3=14.,FW3=7.,FH3=5.,HL4=8.,FD4=16.,FW4=8.,FH4=5.;   // the Forest's and the Rainboa Room's halls and rooms
 const float BX0=2.4,BZ0=-7.2,BS=1.05;const int BNX=13,BNZ=14;             // the dolls' grid (room frame)
 const vec3 DAYL=vec3(0.55,0.68,0.9)*1.3;
 out vec4 frag;
@@ -285,10 +285,16 @@ float glyph(vec2 q,int c){
   else if(c==6){d=min(d,min(min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(w,h),vec2(w,0.))),min(dSeg(q,vec2(w,0.),vec2(-w,0.)),dSeg(q,vec2(-w*0.2,0.),vec2(w,-h)))));}
   else if(c==7){d=min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(w,h))),min(dSeg(q,vec2(w,h),vec2(w,-h)),dSeg(q,vec2(w,-h),vec2(-w,-h))));}
   else if(c==8){d=min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(0.,0.))),min(dSeg(q,vec2(0.,0.),vec2(w,h)),dSeg(q,vec2(w,h),vec2(w,-h))));}
+  else if(c==9){d=min(dSeg(q,vec2(-w,h),vec2(w,h)),dSeg(q,vec2(0.,h),vec2(0.,-h)));}                                   // T
+  else if(c==10){d=min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(w,-h),vec2(w,h))),dSeg(q,vec2(-w,0.),vec2(w,0.)));}  // H
+  else if(c==11){d=min(min(dSeg(q,vec2(-w,-h),vec2(0.,h)),dSeg(q,vec2(0.,h),vec2(w,-h))),dSeg(q,vec2(-w*0.5,-h*0.15),vec2(w*0.5,-h*0.15)));}  // A
+  else if(c==12){d=min(min(min(dSeg(q,vec2(-w,-h),vec2(-w,h)),dSeg(q,vec2(-w,h),vec2(w*0.5,h))),min(dSeg(q,vec2(w*0.5,h),vec2(w,h*0.5)),dSeg(q,vec2(w,h*0.5),vec2(w*0.5,0.)))),
+    min(min(dSeg(q,vec2(w*0.5,0.),vec2(-w,0.)),dSeg(q,vec2(w*0.5,0.),vec2(w,-h*0.5))),min(dSeg(q,vec2(w,-h*0.5),vec2(w*0.5,-h)),dSeg(q,vec2(w*0.5,-h),vec2(-w,-h)))));}  // B
   return d;}
 const int FRM[12]=int[12](0,1,1,2,3,4,5,-1,6,7,7,8);
-float feedingDist(vec2 p){
-  float x=p.x+0.78;int i=int(floor(x/0.13));if(i<0||i>11)return 1e9;int c=FRM[i];if(c<0)return 1e9;
+const int RBW[16]=int[16](9,10,1,-1,6,11,3,4,12,7,11,-1,6,7,7,8);   // THE RAINBOA ROOM
+float signDist(vec2 p,bool rb,out float idx){
+  float hl=rb?1.04:0.78,x=p.x+hl;int i=int(floor(x/0.13));idx=float(i);if(i<0||i>=(rb?16:12))return 1e9;int c=rb?RBW[i]:FRM[i];if(c<0)return 1e9;
   return glyph(vec2(x-(float(i)+0.5)*0.13,p.y),c);}
 float sdCapsule(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*h)-r;}
 float sdCylZ(vec3 p,float r,float h){vec2 d=abs(vec2(length(p.xy),p.z))-vec2(r,h);return min(max(d.x,d.y),0.)+length(max(d,0.));}
@@ -628,7 +634,7 @@ vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
   float ndl=max(dot(n,L),0.),cl=uMode==1?1.:max(L.y,0.);
   // beyond the octagon a point is down whichever door's direction it is furthest along. The lamp only reaches it
   // through that door and only as far as the hall; then each place has its own light: daylight from the pit, the
-  // Feeding Room's screens and its oculus, the Forest's projection, the Bobo room's ceiling panels
+  // Feeding Room's screens and its oculus, the Forest's projection, the Rainboa Room's ceiling panels
   float aA=dot(p.xz,uE),aB=dot(p.xz,uE2),aC=dot(p.xz,uE3),aD=dot(p.xz,uE4),m=max(max(aA,aB),max(aC,aD));
   float day=0.,glow=0.,leaf=0.,gym=0.;
   if(uMode==0&&m>uA+1e-3){
@@ -947,17 +953,19 @@ void main(){
         col+=thr*(vec3(0.05)+shade(ro+rd*t,vec3(e.x*n.x+sv.x*n.z,n.y,e.y*n.x+sv.y*n.z),vec3(0.8,0.8,0.78),rd,0.));break;
       }
     }
-    if(rg==3){
-      // FEEDING ROOM, hung from the ceiling just inside the second door: a black box with amber letters on both faces
-      vec2 e=uE2,sv=vec2(-e.y,e.x);vec3 o=vec3(dot(ro.xz,e)-(uA+1.3),ro.y,dot(ro.xz,sv)),d=vec3(dot(rd.xz,e),rd.y,dot(rd.xz,sv)),n,n2;
-      float t=iBox(o,d,vec3(0.,HH-0.31,0.),vec3(0.035,0.12,0.86),n),t2=iBox(o,d,vec3(0.,HH-0.09,0.),vec3(0.012,0.09,0.012),n2);
+    if(rg==3||rg==7){
+      // signs hung from the ceiling just inside the doors: FEEDING ROOM in amber, THE RAINBOA ROOM in rainbow, on black
+      bool rb=rg==7;float sl=rb?1.12:0.86;
+      vec2 e=rb?uE4:uE2,sv=vec2(-e.y,e.x);vec3 o=vec3(dot(ro.xz,e)-(uA+1.3),ro.y,dot(ro.xz,sv)),d=vec3(dot(rd.xz,e),rd.y,dot(rd.xz,sv)),n,n2;
+      float t=iBox(o,d,vec3(0.,HH-0.31,0.),vec3(0.035,0.12,sl),n),t2=iBox(o,d,vec3(0.,HH-0.09,0.),vec3(0.012,0.09,0.012),n2);
       bool stem=false;if(t2>0.&&(t<0.||t2<t)){t=t2;n=n2;stem=true;}
       if(t>0.&&t<tr&&(id==0||t<to)){
         vec3 q=o+d*t;float fw=(pd+t)*pixA*1.5;gFoot=fw;
         if(!stem&&abs(n.x)>0.5){
           vec2 uv=vec2(q.z*(n.x<0.?1.:-1.),q.y-(HH-0.31));
-          float L=1.-smoothstep(0.013-fw,0.013+fw,feedingDist(uv)),rim=step(0.835,abs(uv.x))+step(0.1,abs(uv.y));
-          col+=thr*(rim>0.5?vec3(0.35,0.33,0.3):mix(vec3(0.02),vec3(2.6,1.15,0.22),L));break;
+          float li,L=1.-smoothstep(0.013-fw,0.013+fw,signDist(uv,rb,li)),rim=step(sl-0.025,abs(uv.x))+step(0.1,abs(uv.y));
+          vec3 lc=rb?2.4*(0.5+0.5*cos(6.2832*(li/15.+vec3(0.,0.33,0.67)))):vec3(2.6,1.15,0.22);
+          col+=thr*(rim>0.5?vec3(0.35,0.33,0.3):mix(vec3(0.02),lc,L));break;
         }
         col+=thr*(vec3(0.03)+shade(ro+rd*t,vec3(e.x*n.x+sv.x*n.z,n.y,e.y*n.x+sv.y*n.z),vec3(0.06),rd,0.3));break;
       }
@@ -1178,8 +1186,8 @@ const door2={v:0},FEED={HL:10,FD:22,FW:9},TOWERS=[[7.3,-4.6],[7.3,4.6],[14.7,-4.
 const doorWall2=()=>(doorWall()+Math.round(P.sides/2))%P.sides;
 const doorE2=()=>{const ph=2*Math.PI*doorWall2()/P.sides;return [Math.cos(ph),Math.sin(ph)];};
 // keep a point (x, z with margin m) inside the second hall or the Feeding Room, in that frame
-// the Forest and the Bobo room, on the walls between the first two doors (with fewer than four sides some don't fit)
-const XR=[{key:'door3',name:'the Forest',st:{v:0},rgH:5,rgR:6,HL:8,D:14,W:7},{key:'door4',name:'the Bobo room',st:{v:0},rgH:7,rgR:8,HL:8,D:16,W:8}];
+// the Forest and the Rainboa Room, on the walls between the first two doors (with fewer than four sides some don't fit)
+const XR=[{key:'door3',name:'the Forest',st:{v:0},rgH:5,rgR:6,HL:8,D:14,W:7},{key:'door4',name:'the Rainboa Room',st:{v:0},rgH:7,rgR:8,HL:8,D:16,W:8}];
 XR[0].wall=()=>(doorWall()+Math.round(P.sides/4))%P.sides;
 XR[1].wall=()=>(doorWall()-Math.round(P.sides/4)+2*P.sides)%P.sides;
 const xrOn=r=>{if(P.room!=='oct')return false;const w=r.wall(),used=[doorWall(),doorWall2()];if(r===XR[1])used.push(XR[0].wall());return !used.includes(w);};
@@ -1209,7 +1217,7 @@ function whereIs(x,z){const [ex,ez]=doorE(),al=x*ex+z*ez,sd=-x*ez+z*ex,A=(P.widt
     const [fx,fz]=doorE2(),a2=x*fx+z*fz,s2=-x*fz+z*fx;
     if(a2>A&&Math.abs(s2)<(a2<=A+FEED.HL?doorHW()+0.6:FEED.FW+0.6))return {al:a2,sd:s2,rg:a2<=A+FEED.HL?3:4};   // second hall, Feeding Room
     for(const r of XR){if(!xrOn(r))continue;const [gx,gz]=xrE(r),a=x*gx+z*gz,sv=-x*gz+z*gx;
-      if(a>A&&Math.abs(sv)<(a<=A+r.HL?doorHW()+0.6:r.W+0.6))return {al:a,sd:sv,rg:a<=A+r.HL?r.rgH:r.rgR,xr:r};}   // the Forest, the Bobo room
+      if(a>A&&Math.abs(sv)<(a<=A+r.HL?doorHW()+0.6:r.W+0.6))return {al:a,sd:sv,rg:a<=A+r.HL?r.rgH:r.rgR,xr:r};}   // the Forest, the Rainboa Room
   }
   return {al,sd,rg:P.room!=='oct'||al<=A?0:al<=A+HALL.HL?1:2};}
 const SL=[
@@ -2553,7 +2561,7 @@ $('standbtn').addEventListener('click',standUp);
 // shut it again; it works from either side. Whoever opens it opens it for the whole room.
 function setDoor(which,open){
   if(typeof which==='object'){const r=which;if(P[r.key]===open)return;P[r.key]=open;doorSound(open,r);
-    if(bot.on)botEvent(open?(r.rgR===6?'[A mirror door slid open onto a hallway to the Forest: a quiet meditation room walled with screens showing a calm forest all round.]':'[A mirror door slid open onto a hallway to the Bobo room, packed wall to wall with inflatable clown punching dolls that bounce back up.]'):'[A mirror door slid shut.]',true);
+    if(bot.on)botEvent(open?(r.rgR===6?'[A mirror door slid open onto a hallway to the Forest: a quiet meditation room walled with screens showing a calm forest all round.]':'[A mirror door slid open onto a hallway to the Rainboa Room, a rainbow-padded room packed wall to wall with inflatable clown punching dolls that bounce back up.]'):'[A mirror door slid shut.]',true);
     dirty=true;return;}
   if(which===1){if(P.door===open)return;P.door=open;doorSound(open,1);
     if(bot.on)botEvent(open?'[A mirror door slid open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[The mirror door slid shut.]',true);}
@@ -2819,7 +2827,7 @@ function feedAfterDraw(now){
 }
 window.__feed=feed;
 
-// ---------------- the Bobo room ----------------
+// ---------------- the Rainboa Room ----------------
 // 182 inflatable punching clowns on a grid. Each leans by a tilt vector on a spring (it rocks back up on its weighted
 // bottom), gets knocked by gloves, leans away from carts wading through, and bumps its neighbours. Every browser runs
 // the dolls itself from where everyone is and when they punch, so everyone sees much the same thing.
