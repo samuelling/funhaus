@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#07100e;--ink:#e9f2ef;--dim:#9fb3ad;--panel:rgba(8,20,18,.86);--line:rgba(180,230,215,.16);--acc:#7fe0c2;--warm:#ffcf9a}
+:root{color-scheme:dark;--bg:#07100e;--ink:#e9f2ef;--dim:#9fb3ad;--panel:rgba(8,20,18,.86);--line:rgba(180,230,215,.16);--acc:#7fe0c2;--warm:#ffcf9a;--fh:34px;--ph:calc(var(--fh) + env(safe-area-inset-bottom,0px))}
+body.fs{--ph:0px;--dh:0px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Sora,system-ui,sans-serif;overflow:hidden}
@@ -32,11 +33,31 @@ body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
 <header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · V to speak to the bot · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
 
 <style>
-#joy{position:fixed;left:18px;bottom:calc(var(--ph,120px) + 16px);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
+#joy{position:fixed;left:18px;bottom:calc(var(--dh,var(--ph,34px)) + 16px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(127,224,194,.35);border:1.5px solid var(--acc)}
 @media (pointer:coarse){#joy{display:block}}
-#panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 10px calc(6px + env(safe-area-inset-bottom));max-height:42vh;overflow-y:auto}
-#presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+/* The settings are a drawer in a walnut TV cabinet below the picture. Only its front shows until it is pulled out. */
+#panel{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:calc(42vh + var(--fh));transform:translateY(calc(100% - var(--ph)));transition:transform .36s cubic-bezier(.22,.9,.3,1);will-change:transform}
+#panel.open{transform:none}
+body.pulling #panel,body.pulling #chat,body.pulling #joy{transition:none}
+@keyframes peek{0%,100%{transform:translateY(calc(100% - var(--ph)))}45%{transform:translateY(calc(100% - var(--ph) - 22px))}}
+#panel.peek{animation:peek .9s cubic-bezier(.3,.7,.3,1) 1.4s 1}
+#pull{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:100%;height:var(--ph);min-height:0;padding:0 16px env(safe-area-inset-bottom,0px);border:0;border-top:1px solid #b07a4e;border-radius:0;cursor:ns-resize;touch-action:none;-webkit-user-select:none;user-select:none;color:#f6e7cd;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;text-shadow:0 -1px 0 rgba(0,0,0,.55);outline-offset:-3px;
+  background:linear-gradient(180deg,rgba(255,226,190,.16),rgba(255,226,190,0) 28%,rgba(0,0,0,.3)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='40'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.35' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13  0 0 0 0 0.05  0 0 0 0 0.02  0.9 0.6 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='600' height='40' filter='url(%23g)'/%3E%3C/svg%3E") 0 0/600px 100% repeat-x,
+    repeating-linear-gradient(179.2deg,rgba(0,0,0,0) 0 5px,rgba(0,0,0,.09) 5px 6px,rgba(0,0,0,0) 6px 13px,rgba(255,210,160,.05) 13px 14px),
+    linear-gradient(90deg,#5b3620,#70442a 22%,#5a341e 48%,#734730 74%,#57321c);
+  box-shadow:inset 0 1px 0 rgba(255,225,190,.2),inset 0 -1px 0 rgba(0,0,0,.55),0 -8px 22px rgba(0,0,0,.55)}
+#panel.open #pull{height:var(--fh);padding-bottom:0}
+#pull .lbl{justify-self:start;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#pull .lbl::after{content:"";border:4px solid transparent;border-bottom-color:currentColor;border-top-width:0;opacity:.8;transition:transform .3s}
+#panel.open #pull .lbl::after{transform:rotate(180deg)}
+#pull .grip{width:104px;height:12px;border-radius:7px;background:linear-gradient(180deg,#f3f5f4,#b6bbba 38%,#6c7271 54%,#aab0ae);box-shadow:0 1px 0 rgba(255,235,210,.22),0 2px 5px rgba(0,0,0,.65),inset 0 -1px 1px rgba(0,0,0,.35)}
+#pull:hover .grip,#pull:focus-visible .grip{background:linear-gradient(180deg,#fff,#cdd2d1 38%,#7d8382 54%,#c2c7c5)}
+#pull #pullinfo{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;letter-spacing:.02em;text-transform:none;font-size:11.5px;color:#ecd9bb}
+#tray{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:9px 12px calc(8px + env(safe-area-inset-bottom));border:solid #4b2c19;border-width:0 7px;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,0) 16px),#0a1513;box-shadow:inset 1px 0 0 rgba(0,0,0,.6),inset -1px 0 0 rgba(0,0,0,.6)}
+@media(max-width:600px){#pull .grip{width:76px}#tray{border-width:0 5px;padding-left:9px;padding-right:9px}}
+#presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
 #presets::-webkit-scrollbar{display:none}
 #presets button{flex:none}
 @media(max-width:600px){button{padding:4px 9px;min-height:30px;font-size:12px}.seg button{padding:4px 0;min-width:30px}.note{font-size:11px}}
@@ -54,7 +75,7 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 #room button{min-width:0;padding:4px 10px}
 #wallsrow button,#yourow button{min-width:0;padding:4px 10px}
 #fsbtn,#vrbtn{white-space:nowrap}
-@media(max-width:600px){#panel button{padding:3px 8px;min-height:28px;font-size:11.5px}#panel .seg button{padding:3px 0;min-width:26px}#room button,#tv button{padding:3px 8px!important;min-width:0!important}#panel .note{font-size:10.5px}#spp{display:none}.hud p{font-size:10.5px}#sidenote{display:none}#panel{max-height:36vh}}
+@media(max-width:600px){#panel button{padding:3px 8px;min-height:28px;font-size:11.5px}#panel .seg button{padding:3px 0;min-width:26px}#room button,#tv button{padding:3px 8px!important;min-width:0!important}#panel .note{font-size:10.5px}#spp{display:none}.hud p{font-size:10.5px}#sidenote{display:none}#panel{max-height:calc(36vh + var(--fh))}}
 [hidden]{display:none!important}
 #tv button{min-width:0;padding:4px 9px}
 #cartrow button,#netrow button{min-width:0;padding:4px 10px}
@@ -63,7 +84,7 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 #nick{font-size:12.5px;padding:4px 10px;border-radius:999px;width:9.5em;min-height:30px}
 #netinfo{font-size:11.5px;color:var(--dim)}
 #netrow .seg{gap:4px}
-#chat{position:fixed;right:14px;bottom:calc(var(--ph,0px) + 14px);width:min(330px,62vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#chat{position:fixed;right:14px;bottom:calc(var(--dh,var(--ph,0px)) + 14px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:min(330px,62vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
 #chatlog{max-height:min(34vh,260px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;pointer-events:auto;scrollbar-width:thin;font-size:12.5px;line-height:1.35}
 #chatlog div{background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:10px;padding:4px 9px;align-self:flex-end;max-width:100%;overflow-wrap:anywhere}
 #chatlog div b{color:var(--acc);font-weight:600;margin-right:5px}
@@ -103,7 +124,9 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 <div id="fight"><button id="punchl" aria-label="Punch with the left arm">L</button><button id="punchr" aria-label="Punch with the right arm">R</button></div>
 <button id="standbtn" hidden>Stand up</button>
 <div id="joy"><div id="knob"></div></div>
-<section id="panel">
+<section id="panel" aria-label="Settings">
+<button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl">Settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span></button>
+<div id="tray" inert>
   <div class="row seg" id="room"><span>Room</span><button data-room="oct">Octagon</button><button data-room="ball">Mirror ball</button><button data-room="screens">Screen room</button></div>
   <div class="row seg" id="netrow"><span>Online</span><button id="netbtn">Go online</button><input id="nick" maxlength="32" placeholder="Your name" aria-label="Your name"><button id="invbtn" hidden>Copy invite link</button><button id="talkbtn" hidden>Talk</button><span id="netinfo"></span></div>
   <div class="row seg" id="botrow"><span>Bot</span><button id="botbtn">Bring in Rerun, a sparring bot</button><button id="speakbtn" hidden>Speak to it</button><span id="botinfo" style="font-size:11.5px;color:var(--dim)"></span></div>
@@ -118,7 +141,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <button id="ws" aria-expanded="false">Workshop</button>
   </div>
   <div class="row seg" id="tv"><span>Screens</span></div>
-  <div class="row seg" id="snd"><span>Sound</span><button id="sndbtn">Turn on</button><label class="vol" id="volw" hidden>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label><span id="rtq" class="rtq"></span></div>
+  <div class="row seg" id="snd"><span>Sound</span><button id="sndbtn">Turn on</button><label class="vol" id="volw" hidden>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label><button id="selfbtn" aria-pressed="false" hidden>Hear myself</button><span id="rtq" class="rtq"></span></div>
   <p class="note" id="feednote" hidden></p>
   <input type="file" id="file" accept="video/*,image/*" hidden>
   <video id="vid" playsinline muted loop style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
@@ -138,6 +161,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
       <div>Each mirror is modeled as soda-lime glass (n = 1.52) over a silver backing: Fresnel reflection at the front face, absorption along the slanted path through the glass both ways, silver reflectance, and the series of internal bounces. Grazing views go through more glass, so they come out darker and greener. Flatness error tilts each panel's surface normal by a few milliradians. Each reflection doubles that tilt, so deep images drift and warp.</div>
     </div>
   </div>
+</div>
 </section>
 <div id="err"><p>This needs WebGL2. Try a current Safari, Chrome or Firefox.</p></div>
 
@@ -880,12 +904,29 @@ let tv='bars',stream=null,camWanted=false,fileKind='',imgEl=null,feedDirty=true;
 $('tv').innerHTML+=TVS.map(t=>`<button data-tv="${t[0]}">${t[1]}</button>`).join('');
 const vid=$('vid');
 function note(t){$('feednote').hidden=!t;$('feednote').textContent=t||'';}
-function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;}if(window.__unmic)window.__unmic();}
+function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;}selfOff();}
+// Your own voice is not played back to you unless "Hear myself" is on. The mic for it is opened only while that is on,
+// the camera is the source, sound is on and the page is showing; otherwise it is closed, not just muted.
+let hearSelf=false,selfStream=null,selfBusy=false;
+try{hearSelf=localStorage.getItem('funhaus.hearself')==='1';}catch(e){}
+function selfOff(){if(selfStream){for(const t of selfStream.getTracks())t.stop();selfStream=null;}if(window.__unmic)window.__unmic();}
+function selfUI(){const b=$('selfbtn');b.hidden=!(tv==='cam'&&window.__sndOn&&window.__sndOn());b.classList.toggle('on',hearSelf);b.setAttribute('aria-pressed',String(hearSelf));}
+async function selfSync(){
+  selfUI();
+  if(!(hearSelf&&tv==='cam'&&stream&&!document.hidden&&window.__sndOn&&window.__sndOn())){selfOff();return;}
+  if(selfStream||selfBusy)return;
+  selfBusy=true;
+  try{selfStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}});note('Use headphones, or the speakers will feed back into the mic.');}
+  catch(e){hearSelf=false;note("The mic is blocked, so the room can't play your voice back.");}
+  selfBusy=false;
+  if(selfStream)selfSync();            // things may have changed while the browser was asking
+  selfUI();if(window.__route)window.__route();
+}
+document.addEventListener('visibilitychange',selfSync);
 async function startCam(){
   try{
-    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}});note(window.__sndOn&&window.__sndOn()?'Use headphones with the camera, or the speakers will feed back into the mic.':'');}
-    catch(e1){stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});note('The mic is blocked, so the camera is picture only.');}
-    vid.srcObject=stream;await vid.play();if(window.__route)window.__route();
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
+    vid.srcObject=stream;await vid.play();if(window.__route)window.__route();selfSync();
   }catch(e){
     stopCam();setTV('bars');
     note('The camera is blocked here. Open linglab.org/funhaus to use it, or choose a video file.');
@@ -895,7 +936,7 @@ function setTV(k){
   if(k!=='cam'){stopCam();camWanted=false;}
   tv=k;
   for(const b of $('tv').querySelectorAll('button'))b.classList.toggle('on',b.dataset.tv===k);
-  feedDirty=true;dirty=true;if(window.__route)window.__route();
+  feedDirty=true;dirty=true;if(window.__route)window.__route();selfSync();
 }
 $('tv').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const k=b.dataset.tv;note('');
@@ -926,7 +967,41 @@ $('sliders').addEventListener('input',e=>{const k=e.target.id.slice(2);P[k]=+e.t
 for(const k of ['mf','mc','you'])$('t_'+k).addEventListener('click',()=>{P[k]=!P[k];sync();dirty=true;});
 $('center').addEventListener('change',e=>{P.center=+e.target.value;dirty=true;});
 $('ws').addEventListener('click',()=>{const w=$('workshop');w.hidden=!w.hidden;$('ws').setAttribute('aria-expanded',String(!w.hidden));$('ws').classList.toggle('on',!w.hidden);});
-new ResizeObserver(()=>document.documentElement.style.setProperty('--ph',$('panel').offsetHeight+'px')).observe($('panel'));
+// The settings drawer. Its front is all that shows when it is shut; click the front or drag it to pull the tray out.
+// --dh is how much of the drawer is showing, so the chat and the joystick sit on top of it. The picture keeps its size.
+const drawer=$('panel'),pull=$('pull'),tray=$('tray');
+let drawerOpen=false,pullDrag=null,pullMoved=false;
+const setDH=px=>document.documentElement.style.setProperty('--dh',px!=null?px+'px':drawerOpen?drawer.offsetHeight+'px':'');
+function setDrawer(on,save=true){
+  drawerOpen=on;drawer.classList.toggle('open',on);drawer.classList.remove('peek');pull.setAttribute('aria-expanded',String(on));tray.inert=!on;setDH();
+  if(save)try{localStorage.setItem('funhaus.drawer',on?'1':'0');}catch(e){}
+}
+{let was=null;try{was=localStorage.getItem('funhaus.drawer');}catch(e){}
+ if(was==='1')setDrawer(true,false);else if(was==null)drawer.classList.add('peek');}
+new ResizeObserver(()=>{if(!pullDrag)setDH();}).observe(drawer);
+pull.addEventListener('click',()=>{if(pullMoved){pullMoved=false;return;}setDrawer(!drawerOpen);});
+pull.addEventListener('pointerdown',e=>{
+  if(e.button)return;pullMoved=false;
+  const shut=drawer.offsetHeight-pull.offsetHeight;      // how far down the drawer sits when shut
+  pullDrag={id:e.pointerId,y0:e.clientY,from:drawerOpen?0:shut,shut,y:drawerOpen?0:shut,ly:e.clientY,lt:e.timeStamp,v:0,on:false};
+  try{pull.setPointerCapture(e.pointerId);}catch(_){}
+});
+pull.addEventListener('pointermove',e=>{
+  const d=pullDrag;if(!d||e.pointerId!==d.id)return;
+  if(!d.on){if(Math.abs(e.clientY-d.y0)<6)return;d.on=true;document.body.classList.add('pulling');drawer.classList.remove('peek');}
+  const dt=e.timeStamp-d.lt;if(dt>0){d.v=.6*d.v+.4*(e.clientY-d.ly)/dt;d.ly=e.clientY;d.lt=e.timeStamp;}
+  d.y=Math.max(0,Math.min(d.shut,d.from+e.clientY-d.y0));
+  drawer.style.transform=`translateY(${d.y}px)`;setDH(drawer.offsetHeight-d.y);
+});
+const pullEnd=e=>{
+  const d=pullDrag;if(!d||e.pointerId!==d.id)return;pullDrag=null;
+  if(!d.on)return;                                        // a plain click: the click handler toggles
+  pullMoved=true;setTimeout(()=>{pullMoved=false;},0);
+  const open=e.type==='pointercancel'?drawerOpen:Math.abs(d.v)>.35?d.v<0:d.y<d.shut/2;   // a flick decides, otherwise the nearer end
+  document.body.classList.remove('pulling');drawer.style.transform='';setDrawer(open);
+};
+pull.addEventListener('pointerup',pullEnd);pull.addEventListener('pointercancel',pullEnd);
+new MutationObserver(()=>{const t=$('botinfo').textContent;$('pullinfo').textContent=t?'Rerun: '+t:'';}).observe($('botinfo'),{childList:true,characterData:true,subtree:true});
 sync();
 let realFS=false;
 function setFS(on){document.body.classList.toggle('fs',on);$('fsbtn').textContent=on?'Exit full screen':'Full screen';}
@@ -944,7 +1019,8 @@ async function toggleFS(){
 $('fsbtn').addEventListener('click',toggleFS);
 const fsChange=()=>{if(realFS&&!(document.fullscreenElement||document.webkitFullscreenElement)){realFS=false;setFS(false);}};
 document.addEventListener('fullscreenchange',fsChange);document.addEventListener('webkitfullscreenchange',fsChange);
-addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);});
+addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);
+  else if(e.key==='Escape'&&drawerOpen){const inside=tray.contains(document.activeElement);setDrawer(false);if(inside)pull.focus();}});
 
 if(!gl){$('err').style.display='grid';}else{
 function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
@@ -1182,11 +1258,11 @@ function audioInit(){
 }
 function audioRoute(){
   if(!actx)return;const t=actx.currentTime,on=soundOn&&P.you;
-  if(tv==='cam'&&stream&&!micSrc&&stream.getAudioTracks().length){micSrc=actx.createMediaStreamSource(stream);micSrc.connect(micG);}
+  if(tv==='cam'&&selfStream&&!micSrc){micSrc=actx.createMediaStreamSource(selfStream);micSrc.connect(micG);}
   if(tv==='file'&&fileKind==='vid'&&!medSrc){try{medSrc=actx.createMediaElementSource(vid);medSrc.connect(medG);}catch(e){}}
   vid.muted=!(medSrc&&tv==='file'&&fileKind==='vid');
   toneG.gain.setTargetAtTime(on&&tv==='bars'?0.1:0,t,0.02);
-  micG.gain.setTargetAtTime(on&&tv==='cam'?1:0,t,0.02);
+  micG.gain.setTargetAtTime(on&&tv==='cam'&&hearSelf&&selfStream?1:0,t,0.02);
   medG.gain.setTargetAtTime(on&&tv==='file'?1:0,t,0.02);
   master.gain.setTargetAtTime(soundOn?P.vol:0,t,0.03);
 }
@@ -1314,10 +1390,11 @@ async function setSound(on){
   for(const p of peers.values())peerAudio(p);
   try{if(soundOn)await actx.resume();}catch(e){}
   $('sndbtn').textContent=soundOn?'On':'Turn on';$('sndbtn').classList.toggle('on',soundOn);$('volw').hidden=!soundOn;
-  if(soundOn){lastGeo='';if(tv==='cam')note('Use headphones with the camera, or the speakers will feed back into the mic.');}
-  audioRoute();
+  if(soundOn)lastGeo='';
+  audioRoute();selfSync();
 }
 $('sndbtn').addEventListener('click',()=>setSound(!soundOn));
+$('selfbtn').addEventListener('click',()=>{hearSelf=!hearSelf;try{localStorage.setItem('funhaus.hearself',hearSelf?'1':'0');}catch(e){}if(!hearSelf)note('');selfSync();audioRoute();});
 $('vol').addEventListener('input',e=>{P.vol=+e.target.value;audioRoute();});
 document.addEventListener('visibilitychange',()=>{if(!actx)return;if(document.hidden)actx.suspend();else if(soundOn)actx.resume();});
 let last=performance.now();
