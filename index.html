@@ -207,6 +207,8 @@ uniform float uDoor2;uniform vec2 uE2;uniform int uDW2;uniform sampler2D uCells,
 // two more doors, on the walls between: a hall (5) to the Forest (6), a meditation room walled with screens showing one
 // projected forest; and a hall (7) to the Rainboa Room (8), full of inflatable punching dolls (their tilts in uBobo)
 uniform float uDoor3,uDoor4;uniform vec2 uE3,uE4;uniform int uDW3,uDW4;uniform sampler2D uBobo;
+// the Rainboa Room's ceiling press: the plate's underside height, the red alert (0-1), and the tallest doll
+uniform float uPlate,uAlert,uBoH;
 const float HH=2.8,HL=14.,PW=10.,TOP=90.,DEPTH=150.,LEDGE=2.6;
 const float HL2=10.,FD=22.,FW=9.,FH=9.;   // second hall length; the Feeding Room's depth, half width, ceiling
 const float HL3=8.,FD3=14.,FW3=7.,FH3=5.,HL4=8.,FD4=16.,FW4=8.,FH4=5.;   // the Forest's and the Rainboa Room's halls and rooms
@@ -636,7 +638,7 @@ vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
   // through that door and only as far as the hall; then each place has its own light: daylight from the pit, the
   // Feeding Room's screens and its oculus, the Forest's projection, the Rainboa Room's ceiling panels
   float aA=dot(p.xz,uE),aB=dot(p.xz,uE2),aC=dot(p.xz,uE3),aD=dot(p.xz,uE4),m=max(max(aA,aB),max(aC,aD));
-  float day=0.,glow=0.,leaf=0.,gym=0.;
+  float day=0.,glow=0.,leaf=0.,gym=0.,red=0.;
   if(uMode==0&&m>uA+1e-3){
     int w=m==aA?1:m==aB?2:m==aC?3:4;
     vec2 E=w==1?uE:w==2?uE2:w==3?uE3:uE4;float dr=w==1?uDoor:w==2?uDoor2:w==3?uDoor3:uDoor4,hl=w==1?1e9:w==2?HL2:w==3?HL3:HL4;
@@ -646,12 +648,15 @@ vec3 shade(vec3 p,vec3 n,vec3 alb,vec3 rd,float spec){
     else{float ent=exp(-max(uA+hl-m,0.)/2.2);
       if(w==2){glow=ent*(0.93+0.07*sin(uSkyT*9.+p.x*0.7)*sin(uSkyT*5.3+p.z));if(m>uA+HL2)day=0.22*smoothstep(0.,7.,p.y+4.);}
       else if(w==3)leaf=ent*(0.95+0.05*sin(uSkyT*0.7));
-      else gym=ent;}
+      else{gym=ent*(1.-0.7*uAlert);
+        // the press's alarm: a red beacon in the plate's middle sweeps two beams round the room
+        if(uAlert>0.){vec2 lc=vec2(aD-(uA+HL4+FD4*0.5),dot(p.xz,vec2(-uE4.y,uE4.x)));float an=atan(lc.y,lc.x)-uSkyT*4.5;
+          red=ent*uAlert*(0.25+2.5*(pow(max(cos(an),0.),10.)+pow(max(-cos(an),0.),10.)));}}}
   }
   float v=(ndl>0.&&cl>0.)?vis(p+n*2e-3,L,d-0.05):0.;
   vec3 E=LCOL*cl*v/d2;
   vec3 c=alb*(E*ndl+AMB*(0.75+0.25*n.y)+DAYL*day*(0.55+0.45*max(n.y,0.))+vec3(0.33,0.35,0.42)*glow*(0.65+0.35*max(n.y,0.))
-    +vec3(0.30,0.42,0.30)*leaf*(0.6+0.4*max(n.y,0.))+vec3(1.25,1.2,1.1)*gym*(0.45+0.55*max(n.y,0.)));
+    +vec3(0.30,0.42,0.30)*leaf*(0.6+0.4*max(n.y,0.))+vec3(1.25,1.2,1.1)*gym*(0.45+0.55*max(n.y,0.))+vec3(1.6,0.05,0.03)*red);
   if(gym>0.&&spec>0.)c+=vec3(1.)*gym*spec*pow(max(dot(n,normalize(vec3(0.,1.,0.)-rd)),0.),40.)*0.6;
   if(spec>0.){vec3 hh=normalize(L-rd);c+=E*spec*pow(max(dot(n,hh),0.),90.)*ndl*6.;}
   return c;
@@ -731,12 +736,14 @@ vec2 mapBobo(vec3 p,vec2 lp,bool detail){
     int i=ci+di,j=cj+dj;if(i<0||j<0||i>=BNX||j>=BNZ)continue;
     vec4 D=texelFetch(uBobo,ivec2(i,j),0);
     vec2 b=vec2(BX0+(float(i)+0.5)*BS,BZ0+(float(j)+0.5)*BS)+D.zw;
+    // how inflated it is (1 full; squashed flat by the press it spreads out like a pancake)
+    float sq=texelFetch(uBobo,ivec2(i+16,j),0).x,sw=1.+0.6*(1.-sq);
     float th=length(D.xy);vec2 dir=th>1e-4?D.xy/th:vec2(1.,0.);
-    vec3 q=vec3(lp.x-b.x-dir.x*0.3*th,p.y-0.3,lp.y-b.y-dir.y*0.3*th);
+    vec3 q=vec3((lp.x-b.x-dir.x*0.3*th)/sw,p.y/sq-0.3,(lp.y-b.y-dir.y*0.3*th)/sw);
     if(th>1e-4)q=transpose(rotAxis(vec3(dir.y,0.,-dir.x),th))*q;
     float d=sdRoundCone(q,0.30,0.19,0.95);
     float yaw=hash(vec2(float(i),float(j)))*6.2832;vec3 r=vec3(cos(yaw)*q.x-sin(yaw)*q.z,q.y,sin(yaw)*q.x+cos(yaw)*q.z);
-    d=min(d,length(r-vec3(0.,0.97,0.205))-0.05);                                     // the red nose
+    d=min(d,length(r-vec3(0.,0.97,0.205))-0.05)*sq;                                  // the red nose
     if(d<best){best=d;if(detail){gBq=r;gBs=int(hash(vec2(float(j),float(i)+3.))*4.);}}
   }
   return vec2(best,0.);
@@ -745,7 +752,7 @@ float marchBobo(vec3 ro,vec3 rd,float tmax){
   vec2 e=uE4,sv=vec2(-e.y,e.x);float a0=uA+HL4,t=0.;
   for(int i=0;i<140;i++){
     vec3 p=ro+rd*t;vec2 lp=vec2(dot(p.xz,e)-a0,dot(p.xz,sv));
-    float ob=max(max(BX0-0.9-lp.x,lp.x-(BX0+float(BNX)*BS+0.9)),max(abs(lp.y-(BZ0+float(BNZ)*BS*0.5))-float(BNZ)*BS*0.5-0.9,p.y-2.2));
+    float ob=max(max(BX0-0.9-lp.x,lp.x-(BX0+float(BNX)*BS+0.9)),max(abs(lp.y-(BZ0+float(BNZ)*BS*0.5))-float(BNZ)*BS*0.5-0.9,p.y-uBoH));
     float d=ob>0.?ob+0.05:mapBobo(p,lp,false).x;
     if(d<4e-4&&ob<=0.){
       const float h=5e-4;vec3 nn=vec3(0.);
@@ -845,6 +852,7 @@ void main(){
       float hw=hl?uHW:rg==2?PW:rg==4?FW:rg==6?FW3:FW4,a0=hl?uA:uA+HLr,
             a1=hl?uA+HLr:rg==2?uA+HL+2.*PW:rg==4?uA+HL2+FD:rg==6?uA+HL3+FD3:uA+HL4+FD4,
             yb=rg==2?-DEPTH:0.,yt=hl?HH:rg==2?TOP:rg==4?FH:rg==6?FH3:FH4,tb=1e9;
+      if(rg==8){if(ro.y>uPlate+0.5-1e-3)yb=uPlate+0.5;else yt=uPlate;}
       if(sdd>1e-7){float t=(hw-sd)/sdd;if(t<tb){tb=t;hk=1;}}else if(sdd<-1e-7){float t=(-hw-sd)/sdd;if(t<tb){tb=t;hk=2;}}
       if(ad<-1e-7){float t=(a0-al)/ad;if(t<tb){tb=t;hk=3;}}else if(ad>1e-7){float t=(a1-al)/ad;if(t<tb){tb=t;hk=4;}}
       if(rd.y<-1e-7){float t=(yb-ro.y)/rd.y;if(t<tb){tb=t;hk=5;}}else if(rd.y>1e-7){float t=(yt-ro.y)/rd.y;if(t<tb){tb=t;hk=6;}}
@@ -986,7 +994,10 @@ void main(){
       vec2 e=rg<=2?uE:rg<=4?uE2:rg<=6?uE3:uE4,sv=vec2(-e.y,e.x);float sd=dot(p.xz,sv),al=dot(p.xz,e);
       if(rg==3||rg==5||rg==7){
         float dr=rg==3?uDoor2:rg==5?uDoor3:uDoor4;
-        if(hk==4&&abs(sd)<uHW&&p.y<HH){rg++;ro=p+rd*2e-3;continue;}                   // into the room at the end
+        if(hk==4&&abs(sd)<uHW&&p.y<HH){
+          if(rg==7&&p.y>uPlate-1e-3&&p.y<uPlate+0.5){                                    // the press's front edge, filling the doorway
+            float hz=step(0.5,fract((sd+p.y)*1.6));col+=thr*shade(p,-vec3(e.x,0.,e.y),mix(vec3(0.02),vec3(0.95,0.72,0.05),hz),rd,0.3);break;}
+          rg++;ro=p+rd*2e-3;continue;}                                                   // into the room at the end
         if(hk==3&&abs(sd)<uHW*dr&&p.y<HH){rg=0;ro=p+rd*2e-3;continue;}                 // back through its door
       }else if(rg==6){
         if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=5;ro=p+rd*2e-3;continue;}
@@ -1023,9 +1034,18 @@ void main(){
         if(hk==3&&abs(sd)<uHW&&p.y<HH){rg=7;ro=p+rd*2e-3;continue;}
         vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
         vec3 alb;
-        if(hk==5){vec2 g=floor(vec2(al,sd)/0.6);alb=mod(g.x+g.y,2.)<0.5?vec3(0.10,0.25,0.65):vec3(0.75,0.12,0.10);   // foam mat tiles
+        vec2 lc=vec2(al-(uA+HL4+FD4*0.5),sd);float rim=min(FD4*0.5-abs(lc.x),FW4-abs(lc.y));
+        if(hk==5&&p.y>0.01){alb=vec3(0.22,0.23,0.25)*(rim<0.5?mix(0.15,4.,step(0.5,fract((lc.x+lc.y)*1.6))):1.);  // the top of the press
+          vec2 f=abs(fract(lc/2.)-0.5);if(length(f-0.5)<0.06)alb=vec3(0.4);}
+        else if(hk==5){vec2 g=floor(vec2(al,sd)/0.6);alb=mod(g.x+g.y,2.)<0.5?vec3(0.10,0.25,0.65):vec3(0.75,0.12,0.10);   // foam mat tiles
           vec2 f=abs(fract(vec2(al,sd)/0.6)-0.5);if(max(f.x,f.y)>0.485)alb*=0.6;}
-        else if(hk==6){vec2 f=abs(fract(vec2(al,sd)/2.4)-0.5);if(max(f.x,f.y)<0.22){col+=thr*vec3(3.2,3.1,2.9);break;}alb=vec3(0.85);}  // light panels
+        else if(hk==6&&p.y>uPlate+0.01){alb=vec3(0.06);}                                   // the housing the press hangs in
+        else if(hk==6){
+          // the press's underside: a steel plate edged in hazard stripes, set with light panels and, in the middle, a red beacon
+          if(length(lc)<0.32){float fl=0.5+0.5*sin(uSkyT*14.);col+=thr*mix(vec3(0.35,0.02,0.02),vec3(9.,0.3,0.2)*(0.4+0.6*fl),uAlert);break;}
+          vec2 f=abs(fract(vec2(al,sd)/2.4)-0.5);
+          if(rim>0.6&&length(lc)>0.6&&max(f.x,f.y)<0.22){col+=thr*mix(vec3(3.2,3.1,2.9),vec3(1.2,0.08,0.06)*(0.6+0.4*sin(uSkyT*14.)),uAlert);break;}
+          alb=rim<0.6?mix(vec3(0.03),vec3(0.95,0.72,0.05),step(0.5,fract((lc.x+lc.y)*1.6))):vec3(0.5,0.52,0.55);}
         else{float u=hk<=2?al:sd,c=floor(u/1.2);vec3 pad=mod(c,4.)<1.?vec3(0.85,0.12,0.1):mod(c,4.)<2.?vec3(0.95,0.78,0.1):mod(c,4.)<3.?vec3(0.1,0.3,0.75):vec3(0.1,0.55,0.25);
           alb=p.y<2.4?pad*(abs(fract(u/1.2)-0.5)>0.48?0.55:1.):vec3(0.92);}                  // padded walls
         col+=thr*shade(p,n,alb,rd,hk==6?0.:0.3);break;
@@ -1852,7 +1872,7 @@ function frame(now){
     if(n<MAXN()){draw(1/(n+1));n++;}
     $('spp').textContent=n>=MAXN()?`${n} samples · settled`:`${n} samples`;
   }
-  netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);boboTick(now);forestTick();
+  netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);pressTick(now);boboTick(now);forestTick();
   requestAnimationFrame(frame);
 }
 function draw(blend,xr){
@@ -1878,7 +1898,7 @@ function draw(blend,xr){
       if(w.rg===3)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||door2.v>0.9);
       if(w.rg===4){const c=feedClamp(w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<6;}
       if(w.xr){if(w.rg===w.xr.rgH)return Math.abs(w.sd)<doorHW()-0.15&&v[1]<HALL.HH-0.15&&(w.al>apo()+0.15||w.xr.st.v>0.9);
-        const c=xrClamp(w.xr,w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<4.5;}
+        const c=xrClamp(w.xr,w.al,w.sd,0.15);return Math.abs(c[0]-w.al)<1e-6&&Math.abs(c[1]-w.sd)<1e-6&&v[1]<(w.xr===XR[1]?Math.min(4.5,press.H-0.1):4.5);}
       if(w.rg===2)return Math.abs(w.sd)<HALL.PW-0.2&&v[1]>(me.dy<0?-PIT_DEPTH:0.2)&&v[1]<20&&w.al<apo()+HALL.HL+2*HALL.PW-0.2&&w.al>apo()+HALL.HL+(v[1]<0?0.2:-9);
       if(v[1]>P.height-0.2)return false;
       for(let i=0;i<P.sides;i++){const ph=2*Math.PI*i/P.sides;if(v[0]*Math.cos(ph)+v[2]*Math.sin(ph)>A-0.3)return false;}return true;};
@@ -1890,6 +1910,8 @@ function draw(blend,xr){
     eye=[pv[0]+rel[0],rel[1],pv[2]+rel[2]];f=tiltRot(f,me.fd,me.tilt);r=tiltRot(r,me.fd,me.tilt);u=tiltRot(u,me.fd,me.tilt);
   }
   if(!xr&&me.dy<0&&P.view!=='orbit')eye=[eye[0],eye[1]+me.dy,eye[2]];
+  if(!xr&&press.H<5&&inPress(eye[0],eye[2]))eye=[eye[0],Math.max(0.06,Math.min(eye[1],press.H-0.06)),eye[2]];
+  if(!xr&&press.shake>0.01)eye=[eye[0]+(Math.random()-0.5)*0.05*press.shake,eye[1]+(Math.random()-0.5)*0.08*press.shake,eye[2]];
   gl.uniform3fv(U.uCam,eye);gl.uniform1f(U.uSkipAv,skip);
   {const w=whereIs(eye[0],eye[2]),de=doorE();gl.uniform1i(U.uRg0,w.rg);gl.uniform1f(U.uDoor,P.room==='oct'?door.v:0);gl.uniform1f(U.uHW,doorHW());
    gl.uniform2f(U.uE,de[0],de[1]);gl.uniform1i(U.uDW,doorWall());
@@ -2332,7 +2354,7 @@ function onHit(from,dx,dz){
     if(from==='bot')botEvent('[You just knocked them over. Gloat a little.]');
   }
 }
-function standUp(){if(me.state==='down'&&!(me.dy<0)){me.state='rising';dirty=true;}}
+function standUp(){if(me.state==='down'&&!(me.dy<0)&&!pressLowAt(cam.x,cam.z)){me.state='rising';dirty=true;}}
 // ---- over the edge: whatever leaves the ledge falls into the pit ----
 const PIT_DEPTH=150;
 function overPit(x,z){if(P.room!=='oct')return false;const w=whereIs(x,z);return w.rg===2&&!(w.al<P.width/2+HALL.HL+HALL.LEDGE&&Math.abs(w.sd)<doorHW());}
@@ -2394,7 +2416,7 @@ function boxTick(dt){
   if(me.doorAt&&t>=me.doorAt){me.doorAt=0;tryDoor();}
   fighterTick(me,cam,dt,P.av==='pillar'?null:myCart,cam.yaw);
   if(me.state==='down'&&t-me.downAt>15&&t-(me.shovedAt||0)>2&&!(me.dy<0))standUp();
-  $('standbtn').hidden=me.state!=='down';
+  $('standbtn').hidden=me.state!=='down'||pressLowAt(cam.x,cam.z);
   for(const p of peers.values()){
     for(const k of ['pl','pr'])if(p[k]&&t-p[k]<PUNCH+0.05)dirty=true;
     const tt=p.st?(p.st.tilt||0):0,cur=p.dtilt||0;
@@ -2561,7 +2583,7 @@ $('standbtn').addEventListener('click',standUp);
 // shut it again; it works from either side. Whoever opens it opens it for the whole room.
 function setDoor(which,open){
   if(typeof which==='object'){const r=which;if(P[r.key]===open)return;P[r.key]=open;doorSound(open,r);
-    if(bot.on)botEvent(open?(r.rgR===6?'[A mirror door slid open onto a hallway to the Forest: a quiet meditation room walled with screens showing a calm forest all round.]':'[A mirror door slid open onto a hallway to the Rainboa Room, a rainbow-padded room packed wall to wall with inflatable clown punching dolls that bounce back up.]'):'[A mirror door slid shut.]',true);
+    if(bot.on)botEvent(open?(r.rgR===6?'[A mirror door slid open onto a hallway to the Forest: a quiet meditation room walled with screens showing a calm forest all round.]':'[A mirror door slid open onto a hallway to the Rainboa Room, a rainbow-padded room packed wall to wall with inflatable clown punching dolls that bounce back up. Every so often a siren goes off and its ceiling comes down like a press and flattens everything in it.]'):'[A mirror door slid shut.]',true);
     dirty=true;return;}
   if(which===1){if(P.door===open)return;P.door=open;doorSound(open,1);
     if(bot.on)botEvent(open?'[A mirror door slid open: behind it a mirrored hallway runs to a ledge over a bottomless pit, open to the sky.]':'[The mirror door slid shut.]',true);}
@@ -2831,17 +2853,17 @@ window.__feed=feed;
 // 182 inflatable punching clowns on a grid. Each leans by a tilt vector on a spring (it rocks back up on its weighted
 // bottom), gets knocked by gloves, leans away from carts wading through, and bumps its neighbours. Every browser runs
 // the dolls itself from where everyone is and when they punch, so everyone sees much the same thing.
-const BOBO={X0:2.4,Z0:-7.2,S:1.05,NX:13,NZ:14},bobo={dolls:null,tex:null,data:new Float32Array(16*16*4),dirty:true,last:0,quiet:0};
+const BOBO={X0:2.4,Z0:-7.2,S:1.05,NX:13,NZ:14},bobo={dolls:null,tex:null,data:new Float32Array(32*16*4),dirty:true,last:0,quiet:0};
 function boboInit(){
   const rnd=rngFrom(4242);bobo.dolls=[];
   for(let j=0;j<BOBO.NZ;j++)for(let i=0;i<BOBO.NX;i++){const ox=(rnd()-0.5)*0.16,oz=(rnd()-0.5)*0.16;
-    bobo.dolls.push({i,j,x:BOBO.X0+(i+0.5)*BOBO.S+ox,z:BOBO.Z0+(j+0.5)*BOBO.S+oz,ox,oz,tx:0,tz:0,vx:0,vz:0});}
+    bobo.dolls.push({i,j,x:BOBO.X0+(i+0.5)*BOBO.S+ox,z:BOBO.Z0+(j+0.5)*BOBO.S+oz,ox,oz,tx:0,tz:0,vx:0,vz:0,s:1,up:1,del:rnd()*8,dur:7+rnd()*7});}
 }
 // the room's frame: x along the fourth hall from the room's near wall, z across
 function boboLocal(wx,wz){const [ex,ez]=xrE(XR[1]),a=wx*ex+wz*ez-(apo()+XR[1].HL);return [a,-wx*ez+wz*ex];}
 function boboPunch(g,fromX,fromZ){
   if(!bobo.dolls||!xrOn(XR[1]))return;const [gx,gz]=boboLocal(g[0],g[1]),[fx,fz]=boboLocal(fromX,fromZ);let hit=null,hd=0.5;
-  for(const d of bobo.dolls){const px=d.x+d.tx*0.9,pz=d.z+d.tz*0.9,dd=Math.hypot(px-gx,pz-gz);if(dd<hd){hd=dd;hit=d;}}
+  for(const d of bobo.dolls){if(d.s<0.7)continue;const px=d.x+d.tx*0.9,pz=d.z+d.tz*0.9,dd=Math.hypot(px-gx,pz-gz);if(dd<hd){hd=dd;hit=d;}}
   if(!hit)return;let dx=hit.x-fx,dz=hit.z-fz;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
   hit.vx+=dx*5.5;hit.vz+=dz*5.5;bobo.quiet=0;boing(hit);
 }
@@ -2856,6 +2878,7 @@ function boboTick(now){
   for(const d of bobo.dolls){
     // spring back up, damped: a wobble of about 1.1 Hz that dies away in a few seconds
     d.vx+=(-48*d.tx-1.7*d.vx)*dt;d.vz+=(-48*d.tz-1.7*d.vz)*dt;
+    if(d.s<0.9){d.tx*=0.85;d.tz*=0.85;d.vx=0;d.vz=0;continue;}                       // flattened: no lean in it
     // carts wading through push the dolls aside
     for(const [cx,cz] of carts){const hx=d.x+d.tx*0.7,hz=d.z+d.tz*0.7,dx=hx-cx,dz=hz-cz,r=Math.hypot(dx,dz);
       if(r<0.78&&r>1e-4){const k=(0.78-r)/0.78;d.vx+=dx/r*k*22*dt*4;d.vz+=dz/r*k*22*dt*4;if(k>0.5&&Math.random()<dt*0.8)squish(d);}}
@@ -2871,17 +2894,107 @@ function boboTick(now){
       d.tx-=nx*o;d.tz-=nz*o;e.tx+=nx*o;e.tz+=nz*o;if(rv>0){d.vx-=nx*rv*0.6;d.vz-=nz*rv*0.6;e.vx+=nx*rv*0.6;e.vz+=nz*rv*0.6;}}
   }
   bobo.quiet=moving?0:bobo.quiet+dt;
-  if(moving||bobo.dirty){for(const d of bobo.dolls){const o=(d.j*16+d.i)*4;bobo.data[o]=d.tx;bobo.data[o+1]=d.tz;bobo.data[o+2]=d.ox;bobo.data[o+3]=d.oz;}bobo.dirty=true;dirty=true;}
+  if(moving||bobo.dirty){bobo.dirty=true;dirty=true;}
 }
 function boboCartsNear(){const w=whereIs(cam.x,cam.z);if(w.xr===XR[1])return true;for(const p of peers.values()){if(p.st&&whereIs(p.dx,p.dz).xr===XR[1])return true;}return bot.on&&whereIs(bot.x,bot.z).xr===XR[1];}
 function boboBind(U){
   if(!bobo.tex){bobo.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,bobo.tex);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,16,16,0,gl.RGBA,gl.FLOAT,bobo.data);
+    for(let k=64;k<bobo.data.length;k+=128)for(let i=0;i<16;i++)bobo.data[k+i*4]=1;gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,32,16,0,gl.RGBA,gl.FLOAT,bobo.data);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);bobo.dirty=true;}
   gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,bobo.tex);
-  if(bobo.dirty){if(!bobo.dolls)boboInit();for(const d of bobo.dolls){const o=(d.j*16+d.i)*4;bobo.data[o]=d.tx;bobo.data[o+1]=d.tz;bobo.data[o+2]=d.ox;bobo.data[o+3]=d.oz;}
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,16,16,gl.RGBA,gl.FLOAT,bobo.data);bobo.dirty=false;}
+  if(bobo.dirty){if(!bobo.dolls)boboInit();
+    for(const d of bobo.dolls){const o=(d.j*32+d.i)*4;bobo.data[o]=d.tx;bobo.data[o+1]=d.tz;bobo.data[o+2]=d.ox;bobo.data[o+3]=d.oz;bobo.data[o+64]=d.s;}
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,32,16,gl.RGBA,gl.FLOAT,bobo.data);bobo.dirty=false;}
   gl.uniform1i(U.uBobo,7);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1f(U.uPlate,press.H);gl.uniform1f(U.uAlert,press.alert);gl.uniform1f(U.uBoH,press.top);
+}
+// ---- the press: every so often the Rainboa Room's ceiling comes down and flattens everything ----
+// When is worked out from the clock, the same in every browser, so nobody needs to be told: in each 90 s slot it
+// comes down once, 25 to 75 s in. A red alarm and a siren give 7 s to get out; the plate drops in under a second,
+// sits, then winches back up; the dolls take their time blowing back up.
+const PRESS={SLOT:90,WARN:7,DROP:0.85,HOLD:2.5,RISE:7,LOW:0.2},press={H:5,alert:0,tOff:0,top:1.5,s:1e9,last:1e9,sir:null,hiss:null,hum:null,shake:0};
+function pressHash(n){let x=Math.imul(n^0x9e3779b9,0x85ebca6b);x^=x>>>13;x=Math.imul(x,0xc2b2ae35);x^=x>>>16;return (x>>>0)/4294967296;}
+// seconds since the latest smash whose alarm has begun (negative while the alarm sounds)
+function pressPhase(t){
+  const n=Math.floor(t/PRESS.SLOT);let best=-1e9;
+  for(let k=n-1;k<=n+1;k++){const T=k*PRESS.SLOT+25+pressHash(k)*50;if(t>=T-PRESS.WARN&&T>best)best=T;}
+  return t-best;
+}
+function pressPlate(s){
+  if(s<-PRESS.DROP||s>PRESS.HOLD+PRESS.RISE)return 5;
+  if(s<0){const u=(s+PRESS.DROP)/PRESS.DROP;return 5-(5-PRESS.LOW)*u*u;}
+  if(s<PRESS.HOLD)return PRESS.LOW;
+  const u=(s-PRESS.HOLD)/PRESS.RISE;return PRESS.LOW+(5-PRESS.LOW)*u*u*(3-2*u);
+}
+function inPress(x,z){const w=whereIs(x,z);return w.xr===XR[1]&&w.rg===XR[1].rgR;}
+function pressLowAt(x,z){return press.H<2.2&&inPress(x,z);}
+function pressTick(now){
+  if(!xrOn(XR[1])){if(press.H!==5||press.alert){press.H=5;press.alert=0;}pressSound(null);return;}
+  if(!bobo.dolls)boboInit();
+  const s=press.freeze??pressPhase(Date.now()/1000+press.tOff),prev=press.s;press.s=s;   // freeze holds it still, for tests
+  const H=pressPlate(s),alert=s<-PRESS.WARN?0:s<PRESS.HOLD?1:Math.max(0,1-(s-PRESS.HOLD)/1.5);
+  // the dolls: squeezed under the plate, then each blows back up in its own time, with a wobble when it pops up straight
+  const lim=Math.max(0.06,Math.min(1,(H-0.02)/1.46)),rs=s-PRESS.HOLD-1;let top=0,ch=false;
+  for(const d of bobo.dolls){
+    let up=1;if(s>=0&&s<70)up=rs<d.del?0:Math.min(1,(rs-d.del)/d.dur);
+    const v=Math.max(0.06,Math.min(lim,0.06+0.94*up*up*(3-2*up)));
+    if(Math.abs(v-d.s)>1e-4){d.s=v;ch=true;}
+    if(up>=1&&d.up<1){const a=Math.random()*6.28;d.vx+=Math.cos(a)*1.2;d.vz+=Math.sin(a)*1.2;bobo.quiet=0;if(Math.random()<0.5&&pressNear()>0.3)squish(d);}
+    d.up=up;top=Math.max(top,d.s);
+  }
+  const see=XR[1].st.v>0||whereIs(cam.x,cam.z).xr===XR[1];
+  if(ch||H!==press.H||alert>0||alert!==press.alert){bobo.dirty=true;if(see)dirty=true;}
+  press.H=H;press.alert=alert;press.top=Math.min(2.2,1.48*top+0.05);
+  // anyone still in the room when the plate reaches cart height is flattened
+  if(prev<-0.12&&s>=-0.12){
+    const nr=pressNear();
+    if(inPress(cam.x,cam.z)&&!(me.dy<0)){pressCrush(me);press.shake=1;chatLine('','The press flattened you. Stay down until it lifts.',true);}
+    else if(nr>0.3)press.shake=0.5*nr;
+    if(bot.on&&!(bot.dy<0)&&inPress(bot.x,bot.z)){pressCrush(bot);botEvent('[The ceiling press in the Rainboa Room just came down and flattened you. You are lying squashed on the floor.]',true);}
+    pressBoom(nr);
+  }
+  if(prev<-PRESS.WARN&&s>=-PRESS.WARN&&bot.on&&!(bot.dy<0)&&whereIs(bot.x,bot.z).xr===XR[1])
+    botEvent('[A siren and a red alarm just went off in the Rainboa Room: the ceiling press is about to come down. Shout a warning.]',true);
+  press.shake*=Math.exp(-6*Math.min(0.05,Math.max(0,s-prev)));
+  pressSound(s);
+}
+function pressCrush(F){
+  if(F===me&&P.av==='pillar')return;
+  if(F.state==='up'||F.state==='rebuild'||F.state==='rising'){const a=Math.random()*6.28;F.fd=[Math.cos(a),Math.sin(a)];F.state='falling';F.tv=4;F.tilt=Math.max(F.tilt,0.25);F.bal=0;dirty=true;}
+}
+// how loud the press is where you are: full in the room, less down its hall, faint in the octagon with the door open
+function pressNear(){if(P.room!=='oct')return 0;const w=whereIs(cam.x,cam.z);if(w.xr===XR[1])return w.rg===XR[1].rgR?1:0.65;return w.rg===0?0.12+0.2*XR[1].st.v:0;}
+function noiseBuf(sec){const b=actx.createBuffer(1,actx.sampleRate*sec|0,actx.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;return b;}
+// the siren while the alarm is on; a low winch hum while the plate goes back up; a hiss of air while the dolls fill
+function pressSound(s){
+  const on=actx&&soundOn&&s!=null,nr=on?pressNear():0,t=on?actx.currentTime:0;
+  const want={sir:on&&s>=-PRESS.WARN&&s<PRESS.HOLD,hum:on&&s>=PRESS.HOLD&&s<PRESS.HOLD+PRESS.RISE,hiss:on&&s>=PRESS.HOLD+1&&s<PRESS.HOLD+24};
+  for(const k of ['sir','hum','hiss']){
+    if(want[k]&&!press[k]){
+      const g=actx.createGain();g.gain.value=0;g.connect(master);g.connect(inMono);const n={g,src:[]};
+      if(k==='sir'){for(const dt of [0,0.004]){const o=actx.createOscillator(),f=actx.createBiquadFilter();o.type='sawtooth';f.type='lowpass';f.frequency.value=2400;
+          for(let i=0;i<12;i++){o.frequency.setValueAtTime(560,t+i*1.3+dt);o.frequency.linearRampToValueAtTime(1150,t+i*1.3+0.75+dt);o.frequency.linearRampToValueAtTime(560,t+i*1.3+1.3+dt);}
+          o.connect(f);f.connect(g);o.start();n.src.push(o);} n.lv=0.05;}
+      else if(k==='hum'){const o=actx.createOscillator(),f=actx.createBiquadFilter();o.type='sawtooth';o.frequency.setValueAtTime(48,t);o.frequency.linearRampToValueAtTime(70,t+PRESS.RISE);
+        f.type='lowpass';f.frequency.value=320;o.connect(f);f.connect(g);o.start();n.src.push(o);n.lv=0.08;}
+      else{const b=actx.createBufferSource(),f=actx.createBiquadFilter();b.buffer=noiseBuf(2);b.loop=true;f.type='bandpass';f.frequency.value=3200;f.Q.value=0.8;
+        b.connect(f);f.connect(g);b.start();n.src.push(b);n.lv=0.035;}
+      press[k]=n;
+    }
+    const n=press[k];if(!n)continue;
+    if(want[k]){let lv=n.lv*nr;if(k==='hiss')lv*=Math.max(0,1-(s-PRESS.HOLD-1)/23);n.g.gain.setTargetAtTime(lv,t,0.08);}
+    else{const tt=actx?actx.currentTime:0;n.g.gain.setTargetAtTime(0,tt,0.1);for(const o of n.src)try{o.stop(tt+0.6);}catch(e){}press[k]=null;}
+  }
+}
+// the plate hitting the floor: a deep slam through the room, and every doll letting go at once
+function pressBoom(nr){
+  if(!actx||!soundOn||nr<=0)return;const t=actx.currentTime,g=actx.createGain(),f=actx.createBiquadFilter(),b=actx.createBufferSource(),o=actx.createOscillator(),og=actx.createGain();
+  b.buffer=noiseBuf(1.6);f.type='lowpass';f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(90,t+1.2);
+  g.gain.setValueAtTime(0.9*nr,t);g.gain.exponentialRampToValueAtTime(0.001,t+1.5);b.connect(f);f.connect(g);g.connect(master);g.connect(inMono);b.start(t);
+  o.frequency.setValueAtTime(70,t);o.frequency.exponentialRampToValueAtTime(32,t+1);og.gain.setValueAtTime(0.7*nr,t);og.gain.exponentialRampToValueAtTime(0.001,t+1.3);
+  o.connect(og);og.connect(master);o.start(t);o.stop(t+1.4);
+  const sq=actx.createBufferSource(),sf=actx.createBiquadFilter(),sg=actx.createGain();sq.buffer=noiseBuf(0.8);sf.type='bandpass';sf.frequency.value=1400;sf.Q.value=2;
+  sg.gain.setValueAtTime(0.25*nr,t+0.02);sg.gain.exponentialRampToValueAtTime(0.001,t+0.7);sq.connect(sf);sf.connect(sg);sg.connect(master);sq.start(t);
 }
 // a punched doll: a vinyl thump and a rubbery boing; wading through, the odd squeak of vinyl on vinyl
 function boing(d){
@@ -2928,7 +3041,7 @@ function forestTick(){
   }
 }
 
-window.__xr={XR,bobo};
+window.__xr={XR,bobo,press,pressPhase,me:()=>me};
 
 
 // Mega-Clouds, Matt's cloud simulator, draws the sky: its overhead painted skies, loaded straight from its site.
@@ -3129,7 +3242,7 @@ function botTick(dt){
   if(dropTick(bot,bot.x,bot.z,dt)){chatLine('','Rerun went over the edge.',true);botEvent('[You have just been shoved off the ledge and are falling into the pit. Last words, quick.]',true);}
   if(bot.dy<0){if(bot.dy<-PIT_DEPTH){botToggle();chatLine('','Rerun is gone down the pit. "Bring in Rerun" rolls in another.',true);}return;}
   // it gets up after a few seconds, unless it is being shoved along
-  if(bot.state==='down'&&t-bot.downAt>3+Math.random()*0.05&&(t-(bot.shovedAt||0)>1.2||t-bot.downAt>40))bot.state='rising';
+  if(bot.state==='down'&&t-bot.downAt>3+Math.random()*0.05&&(t-(bot.shovedAt||0)>1.2||t-bot.downAt>40)&&!pressLowAt(bot.x,bot.z))bot.state='rising';
   if(bot.checkL&&t-bot.pl>=REACH_AT){bot.checkL=false;botLanded('l');}
   if(bot.checkR&&t-bot.pr>=REACH_AT){bot.checkR=false;botLanded('r');}
   if(bot.state==='up'){
