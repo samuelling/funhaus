@@ -1122,6 +1122,23 @@ void main(){
               vec3 glass=shade(q,nh,vec3(0.55,0.04,0.03),rd,0.8)+vec3(0.18,0.01,0.01);
               col+=thr*(glass+uAlert*vec3(1.,0.04,0.02)*(1.2+14.*spot+2.*core));break;}}
         }
+        if(ro.y>uPlate+0.5-1e-3){
+          // above the plate: four hydraulic rams drive it down, chrome rods out of dark sleeves in the ceiling
+          float tb=tr;vec3 qb,nb;int jb=-1;
+          for(int i=0;i<4;i++){
+            vec2 lp=vec2(i<2?-2.4:2.4,(i==0||i==2)?-2.4:2.4),cx=e*(uA+HL4+FD4*0.5+lp.x)+sv*lp.y;
+            for(int j=0;j<2;j++){
+              float r=j==0?0.55:0.3,y0=j==0?FH4-1.2:uPlate+0.5;vec2 oc=ro.xz-cx;
+              float A=dot(rd.xz,rd.xz),B=dot(oc,rd.xz),D=B*B-A*(dot(oc,oc)-r*r);
+              if(A>1e-9&&D>0.){float t=(-B-sqrt(D))/A;vec3 q=ro+rd*t;
+                if(t>1e-4&&t<tb&&q.y>y0&&q.y<FH4){tb=t;qb=q;nb=vec3(q.x-cx.x,0.,q.z-cx.y)/r;jb=j;}}
+            }
+          }
+          if(jb==0){float hz=step(0.5,fract((qb.y+atan(nb.z,nb.x)*0.3)*2.5));
+            col+=thr*shade(qb,nb,qb.y<FH4-0.9?mix(vec3(0.02),vec3(0.95,0.72,0.05),hz):vec3(0.07),rd,0.3);break;}
+          if(jb==1){gFoot=(pd+tb)*pixA*1.5;float c=max(dot(-rd,nb),0.);thr*=vec3(0.6,0.62,0.65)+0.35*pow(1.-c,5.);
+            ro=qb+nb*1e-3;rd=reflect(rd,nb);continue;}                                      // the rods are polished
+        }
         vec3 n=hk==1?-vec3(sv.x,0.,sv.y):hk==2?vec3(sv.x,0.,sv.y):hk==3?vec3(e.x,0.,e.y):hk==4?-vec3(e.x,0.,e.y):hk==5?vec3(0.,1.,0.):vec3(0.,-1.,0.);
         vec3 alb;
         vec2 lc=vec2(al-(uA+HL4+FD4*0.5),sd);float rim=min(FD4*0.5-abs(lc.x),FW4-abs(lc.y));
