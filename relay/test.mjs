@@ -35,6 +35,16 @@ const post = (o, origin = 'http://localhost:8000') => fetch(http + '/bot', { met
 ok((await post({ messages: [{ role: 'user', content: 'hi' }] }, 'https://evil.example')).status === 403, 'bot refuses other sites');
 const br = await post({ messages: [{ role: 'user', content: 'hi' }] });
 ok(br.status === 503 || br.status === 200 || br.status === 400, 'bot answers (503 without a key) ' + br.status);
+// debug reports: written from a Funhaus page, read back only with the key (DEBUG_KEY is set only in local tests)
+const rp = await fetch(http + '/report', { method: 'POST', headers: { origin: 'http://localhost:8000', 'content-type': 'application/json' }, body: JSON.stringify({ note: 'the snakes are purple', state: { room: 'oct' }, log: ['err 1'], shot: 'data:image/jpeg;base64,/9j/AAAA' }) });
+if (rp.status === 503) ok(true, 'reports off without a key');
+else {
+  const { id } = await rp.json(); ok(/^[a-z0-9]{10}$/.test(id || ''), 'report stored ' + id);
+  ok((await fetch(http + '/report/' + id)).status === 403, 'report not readable without the key');
+  const key = process.env.DEBUG_KEY;
+  if (key) { const g = await (await fetch(http + '/report/' + id, { headers: { 'x-debug-key': key } })).json(); ok(g.note === 'the snakes are purple' && g.shot.startsWith('data:image/jpeg') && g.log[0] === 'err 1', 'report read back with the key'); }
+  ok((await fetch(http + '/report', { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{}' })).status === 403, 'reports refused from other sites');
+}
 B.ws.close(); ok((await A.next('leave')).from === wb.id, 'leaving is announced');
 const C = await open(); const wc = await C.next('welcome'); ok(wc.cfg && wc.cfg.room === 'ball', 'late joiner gets the room settings');
 A.ws.close(); C.ws.close(); process.exit(0);

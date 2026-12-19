@@ -1,0 +1,140 @@
+name: Claude debug
+
+# The "Tell Claude" panel in Funhaus files an issue titled "[debug] ..." holding Sam's note and a report id. This
+# runs Claude Code on it: Claude reads the report (state, recent errors, a picture of the view) from the relay,
+# looks for the cause in index.html and fixes it on a branch, and the workflow opens a pull request. Nothing reaches
+# the site until Sam reads the change and merges it. Claude answers on the issue, and the panel shows the answer
+# with a link to the pull request. Sam's comments on the issue run it again.
+# Only issues and comments by samuelling start it. It never changes relay/ or .github/.
+# Needs one secret: ANTHROPIC_API_KEY (billed to the API) or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`,
+# runs on the Claude plan). The model can be set with the repository variable CLAUDE_DEBUG_MODEL.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: claude-debug
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: >-
+      startsWith(github.event.issue.title, '[debug]') && !github.event.issue.pull_request &&
+      ((github.event_name == 'issues' && github.event.issue.user.login == 'samuelling') ||
+       (github.event_name == 'issue_comment' && github.event.comment.user.login == 'samuelling'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      RELAY: https://funhaus-relay.samuelling.workers.dev
+      MODEL: ${{ vars.CLAUDE_DEBUG_MODEL || 'claude-opus-5-5' }}
+    steps:
+      - name: Is there a Claude key?
+        id: ready
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "**Claude:** I can't look at this yet: the repository needs an ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Gather the thread and the report
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dbg
+          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,comments \
+            --jq '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "---\n" + .author.login + ":\n" + .body] | join("\n\n"))' > /tmp/dbg/thread.md
+          # a follow-up from the panel names the issue before it: put that thread first
+          PREV=$(grep -oE 'Follow-up to #[0-9]+' /tmp/dbg/thread.md | head -1 | grep -oE '[0-9]+' || true)
+          if [ -n "$PREV" ]; then
+            { echo "(Earlier, issue #$PREV:)"; gh issue view "$PREV" -R "$GITHUB_REPOSITORY" --json title,body,comments \
+                --jq '"# " + .title + "\n\n" + .body + "\n\n" + ([.comments[] | "---\n" + .author.login + ":\n" + .body] | join("\n\n"))'; echo; echo "(Now:)"; cat /tmp/dbg/thread.md; } > /tmp/dbg/t2 && mv /tmp/dbg/t2 /tmp/dbg/thread.md
+          fi
+          ID=$(grep -oE 'report:[a-z0-9]{10}' /tmp/dbg/thread.md | tail -1 | cut -d: -f2 || true)
+          if [ -n "$ID" ]; then
+            SRC="${ANTHROPIC_API_KEY:-$CLAUDE_CODE_OAUTH_TOKEN}"
+            KEY=$(printf 'funhaus-debug:%s' "$SRC" | sha256sum | cut -c1-64)
+            if curl -fsS -H "x-debug-key: $KEY" "$RELAY/report/$ID" -o /tmp/dbg/report.json; then
+              python3 - <<'PY'
+          import json, base64
+          r = json.load(open('/tmp/dbg/report.json'))
+          if r.get('shot'):
+              open('/tmp/dbg/view.jpg', 'wb').write(base64.b64decode(r['shot'].split(',', 1)[1]))
+          r.pop('shot', None)
+          json.dump(r, open('/tmp/dbg/report.json', 'w'), indent=1)
+          PY
+            else echo "::notice::The report $ID couldn't be read."; fi
+          fi
+          ls -la /tmp/dbg
+      - name: Claude looks and fixes
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          set -uo pipefail
+          npm install -g @anthropic-ai/claude-code > /dev/null 2>&1
+          cat > /tmp/dbg/prompt.md <<'P'
+          You are Claude, fixing a bug Sam has just reported from inside Funhaus, a single-page WebGL2 path-traced mirror
+          room (index.html; read README.md for how it's built). His report is in /tmp/dbg/thread.md (the issue and any
+          replies, newest last). /tmp/dbg/report.json, if there, holds what his page recorded: settings, camera, where he
+          was, events running, GPU, browser and recent console errors. /tmp/dbg/view.jpg, if there, is what he saw:
+          look at it with the Read tool.
+
+          Find the cause in the code and make the smallest fix that solves it, in index.html (or README.md if the docs
+          need it). Don't touch relay/ or .github/. Check JavaScript you change still parses: extract the main script
+          with python3 and run node --check on it. If the report isn't a bug, or you can't tell what he means, change
+          nothing and ask him one clear question instead.
+
+          Finish with your reply to Sam, as plain, short prose in the present tense: what was wrong and what you changed
+          (or your question). It goes on the issue and into the panel in Funhaus. Don't mention commits or pushing.
+          P
+          claude -p "$(cat /tmp/dbg/prompt.md)" --model "$MODEL" --max-turns 80 \
+            --permission-mode acceptEdits \
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(python3:*),Bash(git diff:*),Bash(git status:*),Bash(grep:*),Bash(sed:*),Bash(wc:*)" \
+            --output-format json > /tmp/dbg/out.json 2> /tmp/dbg/err.log
+          python3 -c "import json;print(json.load(open('/tmp/dbg/out.json')).get('result','').strip())" > /tmp/dbg/answer.md 2>/dev/null || true
+          [ -s /tmp/dbg/answer.md ] || echo "I couldn't finish looking at this one. Try telling me again with a bit more detail." > /tmp/dbg/answer.md
+      - name: Check the fix and open a pull request
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          set -uo pipefail
+          git checkout -- relay .github 2>/dev/null || true
+          git clean -fdq -- relay .github 2>/dev/null || true
+          NOTE=""
+          if [ -n "$(git status --porcelain)" ]; then
+            python3 -c "s=open('index.html').read();open('/tmp/dbg/fh.js','w').write(s[s.index('<script>\n{')+8:s.rindex('</script>')])"
+            if node --check /tmp/dbg/fh.js; then
+              BR="claude/debug-$ISSUE-$GITHUB_RUN_ID"
+              git checkout -q -b "$BR"
+              git add -A
+              git -c user.name="Claude (debug)" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Debug fix for #$ISSUE"
+              git push -q origin "$BR"
+              { echo "Claude's fix for #$ISSUE. Merge it to put it on the site."; echo; cat /tmp/dbg/answer.md; } > /tmp/dbg/pr.md
+              if PR=$(gh pr create -R "$GITHUB_REPOSITORY" --head "$BR" --base main --title "Debug fix for #$ISSUE" --body-file /tmp/dbg/pr.md 2>/dev/null); then
+                N=$(basename "$PR")
+                NOTE=$'\n\n'"The fix is waiting for you in pull request #$N: look it over and merge it, and it's on the site a minute later."$'\n'"<!-- pr:$N -->"
+              else
+                # (if Actions may not open pull requests here, Sam opens it from the branch)
+                NOTE=$'\n\n'"The fix is on the branch $BR: open a pull request from it, look it over and merge it."$'\n'"<!-- branch:$BR -->"
+              fi
+            else
+              git checkout -- . ; git clean -fdq
+              NOTE=$'\n\n'"(My change broke the page's script, so I've left it out. Tell me again and I'll have another go.)"
+            fi
+          fi
+          printf '**Claude:** %s%s' "$(cat /tmp/dbg/answer.md)" "$NOTE" > /tmp/dbg/comment.md
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body-file /tmp/dbg/comment.md

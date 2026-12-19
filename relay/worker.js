@@ -89,10 +89,60 @@ export class Quota {
   }
 }
 
+// ---- debug reports: the page's "Tell Claude" panel posts what's off (a note, the app's state, recent errors and a
+// picture of the view); the Claude debug workflow reads it back with the DEBUG_KEY (derived from the repo's Claude
+// key at deploy) to fix the bug. Reports can be written by any Funhaus page but read only with the key, since the
+// picture can show people's cameras. The newest 40 are kept.
+const REP_MAX = 240000, REP_KEEP = 40;
+async function report(req, env, origin, id) {
+  if (req.method === 'OPTIONS') return cors(origin, new Response(null, { status: 204, headers: { 'access-control-allow-methods': 'POST, GET', 'access-control-allow-headers': 'content-type, x-debug-key', 'access-control-max-age': '86400' } }));
+  if (!env.DEBUG_KEY) return cors(origin, json({ error: 'no_key' }, 503));
+  const stub = env.REPORTS.get(env.REPORTS.idFromName('reports'));
+  if (req.method === 'GET') {
+    if (!id || req.headers.get('x-debug-key') !== env.DEBUG_KEY) return cors(origin, json({ error: 'key' }, 403));
+    const r = await stub.fetch('https://reports/get?id=' + id);
+    return cors(origin, new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json' } }));
+  }
+  if (req.method !== 'POST' || id) return cors(origin, json({ error: 'post' }, 405));
+  const raw = await req.text(); if (raw.length > REP_MAX) return cors(origin, json({ error: 'big' }, 413));
+  let b; try { b = JSON.parse(raw); } catch (e) { return cors(origin, json({ error: 'bad' }, 400)); }
+  const shot = typeof b.shot === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.shot) && b.shot.length < 125000 ? b.shot : '';
+  const rec = { at: new Date().toISOString(), note: txt(b.note, 2000), state: JSON.stringify(b.state || {}).slice(0, 30000), log: Array.isArray(b.log) ? b.log.slice(-80).map(l => txt(l, 600)) : [] };
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const r = await stub.fetch('https://reports/put?ip=' + encodeURIComponent(ip), { method: 'POST', body: JSON.stringify({ rec, shot }) });
+  return cors(origin, new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json' } }));
+}
+export class Reports {
+  constructor(ctx) { this.ctx = ctx; this.last = new Map(); }
+  async fetch(req) {
+    const u = new URL(req.url), st = this.ctx.storage;
+    if (u.pathname === '/get') {
+      const id = u.searchParams.get('id') || '';const rec = await st.get('r:' + id);if (!rec) return json({ error: 'gone' }, 404);
+      return json({ id, ...rec, shot: (await st.get('s:' + id)) || '' });
+    }
+    const ip = u.searchParams.get('ip') || '', now = Date.now();
+    if (now - (this.last.get(ip) || 0) < 8000) return json({ error: 'slow' }, 429);
+    this.last.set(ip, now); if (this.last.size > 2000) this.last.clear();
+    const { rec, shot } = await req.json(), id = newId() + newId().slice(0, 4);
+    await st.put('r:' + id, rec); if (shot) await st.put('s:' + id, shot);
+    const ids = (await st.get('ids')) || []; ids.push(id);
+    while (ids.length > REP_KEEP) { const old = ids.shift(); await st.delete(['r:' + old, 's:' + old]); }
+    await st.put('ids', ids);
+    return json({ id });
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/status') return json({ open: true, app: 'funhaus' });
+    const rm = url.pathname.match(/^\/report(?:\/([a-z0-9]{10}))?$/);
+    if (rm) {
+      const origin = req.headers.get('Origin');
+      if (req.method === 'GET' && req.headers.get('x-debug-key')) return report(req, env, origin || '*', rm[1]);
+      if (!originOk(origin, env)) return new Response('Not from a Funhaus page', { status: 403 });
+      return report(req, env, origin, rm[1]);
+    }
     if (url.pathname === '/bot') {
       const origin = req.headers.get('Origin');
       if (!originOk(origin, env)) return new Response('Not from a Funhaus page', { status: 403 });

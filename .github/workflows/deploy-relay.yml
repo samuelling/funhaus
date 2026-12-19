@@ -3,7 +3,7 @@ name: Deploy relay
 # Puts relay/ on Cloudflare as wss://funhaus-relay.samuelling.workers.dev. Runs when the relay changes, or by hand.
 # Needs the repository secret CLOUDFLARE_API_TOKEN (a token from Cloudflare's "Edit Cloudflare Workers" template),
 # and CLOUDFLARE_ACCOUNT_ID only if the token can see more than one account. ANTHROPIC_API_KEY (optional) lets Rerun,
-# the sparring bot, talk through Claude. Until the token exists, a run does
+# the sparring bot, talk through Claude; it (or CLAUDE_CODE_OAUTH_TOKEN) also keys the debug reports. Until the token exists, a run does
 # nothing and says so. Nothing secret is printed: this repo's logs are public.
 
 on:
@@ -64,6 +64,16 @@ jobs:
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::notice::No ANTHROPIC_API_KEY secret: Rerun uses its scripted lines."; exit 0; fi
           printf '%s' "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY > /dev/null
+      - name: Give the relay the key for reading debug reports
+        if: steps.ready.outputs.go == 'true'
+        working-directory: relay
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          # The same key is worked out in claude-debug.yml from the same secret, so no extra secret is needed.
+          SRC="${ANTHROPIC_API_KEY:-$CLAUDE_CODE_OAUTH_TOKEN}"
+          if [ -z "$SRC" ]; then echo "::notice::No Claude secret: the Tell Claude panel files reports without pictures."; exit 0; fi
+          printf 'funhaus-debug:%s' "$SRC" | sha256sum | cut -c1-64 | tr -d '\n' | npx wrangler secret put DEBUG_KEY > /dev/null
       - name: Check the live relay
         if: steps.ready.outputs.go == 'true'
         working-directory: relay

@@ -43,3 +43,28 @@ The `Deploy relay` workflow tests the relay under `wrangler dev` and deploys it 
 You move as a rolling AV cart stacked with up to six CRT televisions of different makes and eras (wood console, black 90s set, silver portable, beige computer monitor, white sphere set, red 70s portable), each facing a different way. Every screen shows the same source: color bars, your camera, a video file, or video feedback of your own view, and they repeat through every reflection (mirror-reversed in odd-numbered ones). The camera needs a normal web page (linglab.org); embedded viewers that block camera access can use a video file instead.
 
 Live at https://linglab.org/funhaus/
+
+
+## Tell Claude (debugging from inside Funhaus)
+
+Open Funhaus once with `?debug` (this browser remembers it; `?debug=0` turns it off) and the settings drawer gets a
+**Tell Claude something's off** button. Write what's wrong and press Send. The page:
+
+- takes a picture of the view and gathers its state: settings, camera, where you are, the press and the snakes, GPU,
+  browser, frame rate and the last errors and warnings in the console;
+- sends the picture and state to the relay (`POST /report`), which keeps the newest 40 and lets them be read only
+  with the debug key, since the picture can show people's cameras;
+- opens a ready-filled GitHub issue titled `[debug] ...`. Press Submit there, signed in as samuelling.
+
+The **Claude debug** workflow (`.github/workflows/claude-debug.yml`) runs on that issue: Claude Code reads the note,
+the report and the picture, finds the cause in `index.html`, fixes it, checks the script still parses and puts the
+fix in a pull request. It answers on the issue, and the panel shows the answer with a link to the pull request.
+Nothing reaches the site until you look the change over and merge it; then the panel offers **Reload for the fix**.
+Sending again from the panel opens a follow-up issue that carries the earlier thread. Only issues and comments by
+samuelling start the workflow, and it never changes `relay/` or `.github/`.
+
+It needs one repository secret, `ANTHROPIC_API_KEY` (billed to the API) or `CLAUDE_CODE_OAUTH_TOKEN` (made with
+`claude setup-token`, runs on a Claude plan); the relay's debug key is worked out from it when the relay deploys, so
+re-run **Deploy relay** after adding it. Set the repository variable `CLAUDE_DEBUG_MODEL` to change the model. For the
+workflow to open pull requests itself, allow it in Settings, Actions, General ("Allow GitHub Actions to create and
+approve pull requests"); otherwise it leaves the fix on a branch and the panel links to it.

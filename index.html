@@ -102,6 +102,18 @@ button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weigh
 #ytl{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--ph,0px));overflow:hidden;pointer-events:none}
 #ytl .yw{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#000;will-change:transform}
 #ytl iframe,#ytl .yw>div{position:absolute;border:0;pointer-events:none}
+#dbg{position:fixed;left:14px;bottom:calc(var(--dh,var(--ph,0px)) + 14px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);z-index:15;width:min(370px,calc(100vw - 28px));background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+#dbg[hidden]{display:none}
+#dbg header{display:flex;justify-content:space-between;align-items:center}#dbg header b{font-size:14px}
+#dbg header button{background:none;border:0;color:var(--dim);font-size:18px;padding:0 4px;cursor:pointer}
+#dbglog{max-height:min(38vh,300px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin}
+#dbglog div{border-radius:10px;padding:6px 9px;line-height:1.38;white-space:pre-wrap;overflow-wrap:anywhere}
+#dbglog .me{align-self:flex-end;background:rgba(127,224,194,.14);max-width:88%}
+#dbglog .cl{align-self:flex-start;background:rgba(0,0,0,.45);max-width:94%}#dbglog .cl b{color:var(--acc)}
+#dbglog .wait{color:var(--dim);font-style:italic;background:none;padding:0 2px}
+#dbgin{width:100%;box-sizing:border-box;resize:vertical;min-height:58px;font:inherit;font-size:16px;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+#dbg .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#dbg label{color:var(--dim);font-size:12px;display:flex;gap:5px;align-items:center}
+#dbg .acts a{color:var(--acc);font-size:12.5px}
 #pitend{position:fixed;inset:0;z-index:20;background:#000;display:grid;place-items:center;padding:24px;text-align:center}
 #pitend .pe{max-width:46ch;transition:opacity .5s}#pitend.dim .pe{opacity:0;pointer-events:none}
 #pitend h2{margin:0 0 8px;font-size:22px}#pitend p{margin:0 0 18px;color:var(--dim);font-size:14px}
@@ -134,6 +146,12 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 <div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button>Send</button></form></div>
 <div id="fight"><button id="punchl" aria-label="Punch with the left arm">L</button><button id="punchr" aria-label="Punch with the right arm">R</button></div>
 <button id="standbtn" hidden>Stand up</button>
+<section id="dbg" role="dialog" aria-labelledby="dbgh" hidden>
+<header><b id="dbgh">Tell Claude</b><button id="dbgx" aria-label="Close">&times;</button></header>
+<div id="dbglog" aria-live="polite"></div>
+<form id="dbgf" autocomplete="off"><textarea id="dbgin" maxlength="2000" placeholder="What's off? Claude sees your view, your settings and any errors, and fixes the page."></textarea>
+<div class="acts"><button id="dbgsend" type="submit">Send</button><label><input type="checkbox" id="dbgpic" checked> Picture of the view</label><a id="dbggh" target="_blank" rel="noopener" hidden>Open on GitHub</a><a id="dbgfix" target="_blank" rel="noopener" hidden>Look over the fix and merge it</a><button id="dbgreload" type="button" hidden>Reload for the fix</button></div></form>
+</section>
 <div id="pitend" role="dialog" aria-modal="true" aria-labelledby="pitendh" hidden><div class="pe"><h2 id="pitendh">The bottom of the pit</h2><p>The pit empties into the Shred Hole. Your cart goes down the tube to the fan, and what comes out is sent on to World Builder or the Garden of Delight.</p><div class="row"><a id="pitgo" class="go" href="https://linglab.org/tunnel/">Go down the Shred Hole</a><button id="pitback">Climb back up</button></div></div></div>
 <div id="joy"><div id="knob"></div></div>
 <section id="panel" aria-label="Settings">
@@ -153,6 +171,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
     <button id="ws" aria-expanded="false">Workshop</button>
   </div>
   <div class="row seg" id="tv"><span>Screens</span></div>
+  <div class="row seg" id="dbgrow" hidden><span>Debug</span><button id="dbgopen">Tell Claude something's off</button></div>
   <div class="row seg" id="snd"><span>Sound</span><button id="sndbtn">Turn on</button><label class="vol" id="volw" hidden>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label><button id="selfbtn" aria-pressed="false" hidden>Hear myself</button><span id="rtq" class="rtq"></span></div>
   <p class="note" id="feednote" hidden></p>
   <input type="file" id="file" accept="video/*,image/*" hidden>
@@ -178,6 +197,13 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1p
 </section>
 <div id="err"><p>This needs WebGL2. Try a current Safari, Chrome or Firefox.</p></div>
 
+<script>
+// keeps the last 80 errors and warnings, for the Tell Claude panel
+window.__dbglog=[];(()=>{const L=window.__dbglog,add=(k,a)=>{try{L.push(new Date().toISOString().slice(11,19)+' '+k+' '+Array.from(a).map(x=>x instanceof Error?(x.stack||x.message):typeof x==='string'?x:JSON.stringify(x)).join(' ').slice(0,600));if(L.length>80)L.shift();}catch(e){}};
+for(const k of ['error','warn']){const o=console[k].bind(console);console[k]=(...a)=>{add(k,a);o(...a);};}
+addEventListener('error',e=>add('error',[e.message+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno]));
+addEventListener('unhandledrejection',e=>add('reject',[String(e.reason&&e.reason.stack||e.reason)]));})();
+</script>
 <script>
 {
 const VS=`#version 300 es
@@ -1506,7 +1532,7 @@ async function toggleFS(){
 $('fsbtn').addEventListener('click',toggleFS);
 const fsChange=()=>{if(realFS&&!(document.fullscreenElement||document.webkitFullscreenElement)){realFS=false;setFS(false);}};
 document.addEventListener('fullscreenchange',fsChange);document.addEventListener('webkitfullscreenchange',fsChange);
-addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);
   else if(e.key==='Escape'&&drawerOpen){const inside=tray.contains(document.activeElement);setDrawer(false);if(inside)pull.focus();}});
 
 if(!gl){$('err').style.display='grid';}else{
@@ -1555,7 +1581,7 @@ new ResizeObserver(()=>{resize=true;}).observe(cv);
 // camera
 const cam={x:0.2,z:1.0,yaw:Math.PI+0.3,pitch:-0.08};
 const keys=new Set();
-addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault();}});
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault();}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
 let drag=null;
@@ -1940,6 +1966,7 @@ function frame(now){
     if(n<MAXN()){draw(1/(n+1));n++;}
     $('spp').textContent=n>=MAXN()?`${n} samples · settled`:`${n} samples`;
   }
+  dbgFrame(now,live);
   netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);pressTick(now);snkTick(now);boboTick(now);forestTick();
   requestAnimationFrame(frame);
 }
@@ -3221,6 +3248,99 @@ function forestTick(){
 }
 
 window.__xr={XR,bobo,press,pressPhase,me:()=>me,snk,snkEvent};
+
+// ---- Tell Claude: a debug panel. You say what's off; the page sends Claude your note, a picture of the view, the
+// settings, where you are and recent errors. The note goes on a GitHub issue (you press Submit there, signed in), the
+// rest to the relay, readable only by the Claude debug workflow. Claude fixes the page in a pull request and answers on
+// the issue; this panel shows the answer, links to the pull request, and offers Reload once you've merged it. Turned on with ?debug (remembered on this browser); ?debug=0 turns it off.
+const GH_REPO='samuelling/funhaus';
+const DBG=(()=>{const q=new URLSearchParams(location.search);try{if(q.has('debug'))localStorage.setItem('funhaus.debug',q.get('debug')==='0'?'':'1');return !!localStorage.getItem('funhaus.debug');}catch(e){return q.has('debug')&&q.get('debug')!=='0';}})();
+const dbg={want:null,fps:0,ft:0,th:[],etag:new Map(),cache:new Map(),poll:0,busy:false};
+try{dbg.th=JSON.parse(localStorage.getItem('funhaus.dbg')||'[]');}catch(e){}
+const dbgSave=()=>{try{localStorage.setItem('funhaus.dbg',JSON.stringify(dbg.th.slice(-6)));}catch(e){}};
+function dbgFrame(now,live){
+  if(dbg.ft)dbg.fps=dbg.fps*0.95+0.05*1000/Math.max(1,now-dbg.ft);dbg.ft=now;
+  if(!dbg.want)return;
+  if(!live&&n>=MAXN())draw(1/(n+1));                                                // settled: draw once more so there's a picture to take
+  const w=Math.min(800,cv.width),h=Math.round(cv.height*w/cv.width),c=document.createElement('canvas');c.width=w;c.height=h;
+  let url='';try{c.getContext('2d').drawImage(cv,0,0,w,h);for(let q=0.72;q>0.2;q-=0.12){url=c.toDataURL('image/jpeg',q);if(url.length<120000)break;}}catch(e){}
+  const res=dbg.want;dbg.want=null;res(url.length<120000?url:'');
+}
+function dbgState(){
+  const w=whereIs(cam.x,cam.z),R=w.xr?w.xr.name:['the octagon','the pit hall','the pit','the Feeding Room hall','the Feeding Room'][w.rg]||'?';let gpu='';
+  try{const e=gl.getExtension('WEBGL_debug_renderer_info');gpu=e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){}
+  const set={};for(const [k,v] of Object.entries(P))if(typeof v!=='string'||v.length<60)set[k]=v;
+  return {page:location.origin+location.pathname,built:document.lastModified,ua:navigator.userAgent,gpu,dpr:devicePixelRatio,window:[innerWidth,innerHeight],canvas:[cv.width,cv.height],
+    fps:Math.round(dbg.fps*10)/10,samples:n,settings:set,camera:{x:+cam.x.toFixed(2),z:+cam.z.toFixed(2),yaw:+cam.yaw.toFixed(3),pitch:+cam.pitch.toFixed(3)},
+    place:R+(w.xr&&w.rg===w.xr.rgH?' hall':''),region:w.rg,me:{state:me.state,fallen:me.dy<0},online:!!netLive(),others:peers.size,bot:bot.on,
+    sound:!!soundOn,screens:tv,press:{phase:+press.s.toFixed(1),plate:+press.H.toFixed(2)},snakes:snk.n,xr:!!xrSession};
+}
+const dbgEsc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+function dbgRender(){
+  const L=$('dbglog');L.innerHTML='';let fixed=null,waiting=false;
+  for(const e of dbg.th){
+    const d=document.createElement('div');d.className='me';d.textContent=e.note;L.appendChild(d);
+    for(const r of e.replies||[]){const c=document.createElement('div');c.className='cl';c.innerHTML='<b>Claude</b> '+dbgEsc(r.text);L.appendChild(c);if(r.pr||r.branch)fixed=r;}
+    if(!(e.replies||[]).length){const c=document.createElement('div');c.className='wait';
+      c.textContent=!e.issue?'Press Submit on the GitHub page that opened (signed in as you). Claude starts then.':'Claude is looking. It usually takes a few minutes.';L.appendChild(c);waiting=true;}
+  }
+  L.scrollTop=L.scrollHeight;
+  const last=dbg.th[dbg.th.length-1];
+  $('dbggh').hidden=!last;if(last)$('dbggh').href=last.issue?`https://github.com/${GH_REPO}/issues/${last.issue}`:last.url;$('dbggh').textContent=last&&last.issue?'Issue #'+last.issue:'Open on GitHub';
+  let seen='';try{seen=localStorage.getItem('funhaus.dbgfix')||'';}catch(e){}
+  const key=fixed?String(fixed.pr||fixed.branch):'';
+  $('dbgfix').hidden=!fixed||fixed.merged;
+  if(fixed)$('dbgfix').href=fixed.pr?`https://github.com/${GH_REPO}/pull/${fixed.pr}`:`https://github.com/${GH_REPO}/compare/main...${encodeURIComponent(fixed.branch)}?expand=1`;
+  $('dbgreload').hidden=!fixed||!(fixed.merged||fixed.branch)||key===seen;$('dbgreload').dataset.sha=key;
+  if(fixed&&fixed.pr&&!fixed.merged)waiting=true;                                  // keep checking until it's merged
+  $('dbgsend').textContent=dbg.busy?'Sending…':last?'Send another':'Send';
+  return waiting;
+}
+async function dbgGet(url){
+  const h={accept:'application/vnd.github+json'};if(dbg.etag.has(url))h['if-none-match']=dbg.etag.get(url);
+  const r=await fetch(url,{headers:h});if(r.status===304)return dbg.cache.get(url);if(!r.ok)throw r.status;
+  const j=await r.json();const et=r.headers.get('etag');if(et){dbg.etag.set(url,et);dbg.cache.set(url,j);}return j;
+}
+async function dbgPoll(){
+  let waiting=false;
+  for(const e of dbg.th){
+    try{
+      if(!e.issue){const s=await dbgGet(`https://api.github.com/search/issues?q=${encodeURIComponent('repo:'+GH_REPO+' is:issue '+e.ref)}`);if(s&&s.items&&s.items[0])e.issue=s.items[0].number;}
+      if(e.issue&&!(e.replies||[]).length||e===dbg.th[dbg.th.length-1]&&e.issue){
+        const cs=await dbgGet(`https://api.github.com/repos/${GH_REPO}/issues/${e.issue}/comments?per_page=50`);
+        const old=new Map((e.replies||[]).map(r=>[r.id,r]));
+        e.replies=(cs||[]).filter(c=>/^\*\*Claude:\*\*/.test(c.body||'')).map(c=>{const pr=c.body.match(/<!-- pr:(\d+) -->/),br=c.body.match(/<!-- branch:([\w./-]+) -->/);
+          return {id:c.id,text:c.body.replace(/^\*\*Claude:\*\*\s*/,'').replace(/<!--[\s\S]*?-->/g,'').trim(),pr:pr?+pr[1]:null,branch:br?br[1]:null,merged:(old.get(c.id)||{}).merged||false};});
+      }
+      // a fix waiting in a pull request: has Sam merged it yet?
+      for(const r of e.replies||[])if(r.pr&&!r.merged){const pr=await dbgGet(`https://api.github.com/repos/${GH_REPO}/pulls/${r.pr}`);if(pr&&pr.merged)r.merged=true;}
+    }catch(err){}
+  }
+  dbgSave();waiting=dbgRender();
+  clearTimeout(dbg.poll);if(waiting&&!$('dbg').hidden)dbg.poll=setTimeout(dbgPoll,25000);
+}
+function dbgOpen(on){$('dbg').hidden=!on;if(on){dbgRender();dbgPoll();setTimeout(()=>$('dbgin').focus(),50);}else clearTimeout(dbg.poll);}
+if(DBG){$('dbgrow').hidden=false;$('dbgopen').onclick=()=>{dbgOpen(true);};}
+$('dbgx').onclick=()=>dbgOpen(false);
+$('dbgreload').onclick=()=>{try{localStorage.setItem('funhaus.dbgfix',$('dbgreload').dataset.sha);}catch(e){}location.reload();};
+$('dbgf').onsubmit=async ev=>{
+  ev.preventDefault();const note=$('dbgin').value.trim();if(!note||dbg.busy)return;
+  dbg.busy=true;dbgRender();
+  const win=window.open('about:blank','_blank');                                    // opened now, while the tap still counts
+  const shot=$('dbgpic').checked?await new Promise(r=>{dbg.want=r;setTimeout(()=>{if(dbg.want===r){dbg.want=null;r('');}},3000);}):'';
+  const state=dbgState(),log=(window.__dbglog||[]).slice(-60);let id=null;
+  try{const r=await fetch(RELAY_HTTP+'/report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({note,state,log,shot})});if(r.ok)id=(await r.json()).id;}catch(e){}
+  const prev=dbg.th[dbg.th.length-1],ref=id?'report:'+id:'ref:'+Math.random().toString(36).slice(2,12);
+  let body=note+'\n\n'+(prev&&prev.issue?`Follow-up to #${prev.issue}\n\n`:'')+ref+(id?'':' (no picture: the relay couldn\'t take the report)')+'\n';
+  const st=JSON.stringify(state);body+='\n<details><summary>State</summary>\n\n```json\n'+st.slice(0,id?1800:4000)+'\n```\n</details>\n';
+  if(log.length)body+='\n<details><summary>Recent errors</summary>\n\n```\n'+log.slice(-8).join('\n').slice(0,1500)+'\n```\n</details>\n';
+  const url=`https://github.com/${GH_REPO}/issues/new?title=${encodeURIComponent('[debug] '+note.replace(/\s+/g,' ').slice(0,70))}&body=${encodeURIComponent(body)}`;
+  dbg.th.push({note,ref,url,issue:null,replies:[],at:Date.now()});dbgSave();
+  if(win)win.location.href=url;
+  dbg.busy=false;$('dbgin').value='';dbgRender();if(!win)$('dbggh').href=url;
+  clearTimeout(dbg.poll);dbg.poll=setTimeout(dbgPoll,15000);
+};
+window.__dbg={dbg,dbgState,dbgRender,dbgPoll};
 
 
 // Mega-Clouds, Matt's cloud simulator, draws the sky: its overhead painted skies, loaded straight from its site.

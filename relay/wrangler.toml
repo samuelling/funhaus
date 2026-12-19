@@ -21,3 +21,11 @@ class_name = "Quota"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Quota"]
+
+[[durable_objects.bindings]]
+name = "REPORTS"
+class_name = "Reports"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Reports"]
