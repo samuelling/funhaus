@@ -144,8 +144,8 @@ body.pulling #panel,body.pulling #chat,body.pulling #joy,body.pulling #ways{tran
 #plan .pl:hover .rm{fill-opacity:.36}
 #plan .pl.here .rm{fill-opacity:.44;stroke-width:.7;stroke-opacity:1}
 #plan .pl:focus-visible .rm{stroke:var(--mari);stroke-width:1}
-#plan text{fill:var(--ink);font-size:3.5px;font-weight:500;text-anchor:middle;pointer-events:none}
-#plan .me{fill:var(--mari)}#plan .see{fill:var(--mari);fill-opacity:.5}#plan .who{fill:#fff}#plan .bot{fill:var(--red)}
+#plan text{fill:var(--ink);font-size:3.5px;font-weight:500;text-anchor:middle;paint-order:stroke;stroke:rgba(17,26,80,.55);stroke-width:.7px;stroke-linejoin:round}
+#plan .me{fill:var(--mari)}#plan .see{fill:var(--mari);fill-opacity:.42}#plan .who{fill:#fff}#plan .bot{fill:var(--red)}
 /* the cart */
 #cart{display:grid;grid-template-columns:minmax(104px,.95fr) minmax(144px,1fr);gap:6px 16px;align-items:end}
 #cartpic{max-width:176px;margin:0 auto}
@@ -2455,16 +2455,16 @@ function planDraw(){
   const key=[P.sides,P.width].join();if(key===plan.key)return;plan.key=key;const S=$('plan'),A=P.width/2;S.replaceChildren();plan.els.clear();
   const D=[[HALL.HL,2*HALL.PW,HALL.PW],[FEED.HL,FEED.FD,FEED.FW],[XR[0].HL,XR[0].D,XR[0].W],[XR[1].HL,XR[1].D,XR[1].W]],E=[doorE(),doorE2(),xrE(XR[0]),xrE(XR[1])],on=[true,true,P.sides>2&&xrFits(XR[0]),xrFits(XR[1])],hw=doorHW();
   const R=A+36,wide=Math.max(41,A+36),tall=Math.max(31,A+26);S.setAttribute('viewBox',`${-wide} ${-tall} ${2*wide} ${2*tall}`);
-  const halls=svg('g',{fill:'#8c96d8','fill-opacity':'.28'});S.append(halls);
+  const halls=svg('g',{fill:'#8c96d8','fill-opacity':'.28'}),names=svg('g',{'pointer-events':'none'});S.append(halls);        // the names go on last, over you
   const add=(pl,shape,cx,cy,sz)=>{const g=svg('g',{class:'pl',tabindex:0,role:'button','aria-label':pl.name});shape.setAttribute('class','rm');shape.setAttribute('fill',pl.col||'#ffe2b0');shape.setAttribute('stroke',pl.col||'#ffe2b0');g.append(shape);
-    if(pl.lab){const s=SOLIDFOR(pl.k,sz);s.setAttribute('transform',`translate(${cx} ${cy-(pl.lab.length>1?3.7:2.3)})`);g.append(s);pl.lab.forEach((t,i)=>{const x=svg('text',{x:cx,y:cy+(pl.lab.length>1?2.6:3.9)+i*3.8});x.textContent=t;g.append(x);});}
+    if(pl.lab){const s=SOLIDFOR(pl.k,sz);s.setAttribute('transform',`translate(${cx} ${cy-(pl.lab.length>1?3.7:2.3)})`);names.append(s);pl.lab.forEach((t,i)=>{const x=svg('text',{x:cx,y:cy+(pl.lab.length>1?2.6:3.9)+i*3.8});x.textContent=t;names.append(x);});}
     g.addEventListener('click',()=>goTo(pl.k));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goTo(pl.k);}});plan.els.set(pl.k,g);S.append(g);};
   const oct=svg('polygon',{points:Array.from({length:P.sides},(_,i)=>{const a=2*Math.PI*(i+0.5)/P.sides,r=A/Math.cos(Math.PI/P.sides);return [Math.sin(a)*r,-Math.cos(a)*r].map(v=>v.toFixed(2)).join();}).join(' ')});add(PLACES[0],oct,0,0,0);
   for(let i=0;i<4;i++){if(!on[i])continue;const [ex,ez]=E[i],[hl,d,w]=D[i],pt=(al,sd)=>{const x=al*ex-sd*ez,z=al*ez+sd*ex;return [z,-x];},poly=(a,b,h)=>[pt(a,-h),pt(b,-h),pt(b,h),pt(a,h)].map(p=>p.map(v=>v.toFixed(2)).join()).join(' ');
     halls.append(svg('polygon',{points:poly(A,A+hl,hw)}));const c=pt(A+hl+d/2,0);add(PLACES[i+1],svg('polygon',{points:poly(A+hl,A+hl+d,w)}),c[0],c[1],2.5);}
   add(PLACES[5],svg('circle',{cx:-27,cy:-20,r:8}),-27,-20,2.2);
   add(PLACES[6],svg('polygon',{points:Array.from({length:8},(_,i)=>{const a=2*Math.PI*(i+0.5)/8,r=8.6;return [27+Math.sin(a)*r,-20-Math.cos(a)*r].map(v=>v.toFixed(2)).join();}).join(' ')}),27,-20,2.2);
-  plan.who=svg('g',{'pointer-events':'none'});plan.see=svg('path',{class:'see',d:'M0 0L9 -5.800A10.700 10.700 0 0 1 9 5.800Z'});plan.me=svg('g',{'pointer-events':'none'},plan.see,svg('circle',{class:'me',r:1.7}));S.append(plan.who,plan.me);
+  plan.who=svg('g',{'pointer-events':'none'});plan.see=svg('path',{class:'see',d:'M0 0L9 -5.800A10.700 10.700 0 0 1 9 5.800Z'});plan.me=svg('g',{'pointer-events':'none'},plan.see,svg('circle',{class:'me',r:1.7}));S.append(plan.who,plan.me,names);
 }
 const xrFits=r=>{const w=r.wall(),used=[doorWall(),doorWall2()];if(r===XR[1])used.push(XR[0].wall());return !used.includes(w);};
 function SOLIDFOR(k,s){
