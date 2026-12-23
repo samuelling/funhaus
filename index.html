@@ -1815,13 +1815,20 @@ function target(w,h,count=1,lin=true){
   const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);return {t,f,w,h,ok};}
 function drop(o){if(!o)return;for(const t of o.t)gl.deleteTexture(t);gl.deleteFramebuffer(o.f);}
 // Each frame is traced small and shifted a little; the picture on screen is built up from many at full size. How small
-// follows how fast this machine manages (unless Render resolution in the workshop says otherwise).
-const pace={s:coarse?0.5:0.62,sum:0,k:0,ceil:1,ceilT:-1e9,was:0,stuck:0,goal:17.6};
+// follows how fast this machine manages (unless Detail in the workshop is set by hand), and each place is remembered
+// by how much it could take. Some browsers hold the whole page back (Chrome keeps it to 30 a second while two or more
+// videos play, as in the Feeding Room): when tracing less stops helping, aim for that instead, and look again later.
+const pace={s:coarse?0.5:0.62,sum:0,k:0,goal:17.6,ceil:1,ceilT:-1e9,was:0,stuck:0,at:null,mem:new Map(),look:0,wait:12000,keep:0};
 function keepPace(ms,now){
   if(!P.auto||ms>250||xrSession){pace.sum=pace.k=0;return;}
+  const at=P.room==='oct'?whereIs(cam.x,cam.z).rg:P.room;
+  if(at!==pace.at){
+    if(pace.at!=null)pace.mem.set(pace.at,[pace.s,pace.goal]);const m=pace.mem.get(at)||[pace.s,17.6];if(m[0]!==pace.s)resize=true;
+    Object.assign(pace,{at,s:m[0],goal:m[1],ceil:1,ceilT:-1e9,was:0,stuck:0,sum:0,k:0,wait:12000,look:now+12000,keep:0});return;}
   pace.sum+=ms;if(++pace.k<22)return;const m=pace.sum/pace.k;pace.sum=pace.k=0;
-  if(m>pace.goal*1.12){
-    if(pace.was&&m>pace.was*0.94&&++pace.stuck>=2){pace.goal=m*1.02;pace.s=Math.min(1,pace.s*1.7);pace.was=pace.stuck=0;return;}   // drawing less didn't help: the browser is holding the frame rate down, so aim for what it allows
+  if(pace.goal>18&&now>pace.look){pace.wait=Math.min(120000,pace.wait*2);Object.assign(pace,{goal:17.6,was:0,stuck:0,look:now+pace.wait,keep:pace.s});}
+  if(m>pace.goal*(pace.goal>18?1.05:1.12)){
+    if(pace.was&&m>pace.was*0.94&&++pace.stuck>=2){Object.assign(pace,{goal:m*1.03,s:pace.keep||Math.min(1,pace.s*1.7),was:0,stuck:0,ceil:1,ceilT:-1e9});resize=true;return;}
     pace.was=m;const s=Math.max(0.3,pace.s*Math.max(0.72,Math.sqrt(pace.goal*0.92/m)));if(s<pace.s-0.012){pace.ceil=pace.s;pace.ceilT=now;pace.s=s;resize=true;}
   }else{pace.was=pace.stuck=0;const lim=now-pace.ceilT<25000?pace.ceil-0.05:1,s=Math.min(1,lim,pace.s+0.05);if(m<=pace.goal&&s>pace.s+0.012){pace.s=s;resize=true;}}
 }
