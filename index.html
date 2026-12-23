@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a house of mirrors you walk around in first person, ray-traced live. Lit solids mark four doors in an eight-sided mirror room: down mirrored halls are a deep pit with rings of light, a room of stacked TVs, a forest over still water and a room of clown dolls to punch. You are a rolling cart stacked with old televisions, with boxing gloves; up to eight people can share a room online. A floor plan in a walnut drawer takes you to each room. Also an infinity mirror room, a mirror ball seen from inside, a kaleidoscope room or a funhouse.">
+<meta name="claude:search" content="Funhaus: a house of mirrors you walk around in first person, ray-traced live. Lit solids mark four doors in an eight-sided mirror room: down mirrored halls are a deep pit with rings of light, a room of stacked TVs, a forest over still water and a room of clown dolls to punch. You are a rolling cart stacked with old televisions, with boxing gloves; up to eight people can share a room online. Keys, touch or a gamepad. A floor plan in a walnut drawer takes you to each room. Also an infinity mirror room, a mirror ball seen from inside, a kaleidoscope room or a funhouse.">
 <meta name="description" content="A house of mirrors you can walk around, ray-traced as you go: a mirrored octagon, a deep pit, a room of live webcams, a forest and a room of clowns to punch. Up to eight people can share it.">
 <meta property="og:title" content="Funhaus">
 <meta property="og:description" content="A house of mirrors you can walk around, ray-traced as you go: a mirrored octagon, a deep pit, a room of live webcams, a forest and a room of clowns to punch. Up to eight people can share it.">
@@ -64,6 +64,13 @@ button{cursor:pointer}
 #hint{position:fixed;top:66px;left:16px;right:16px;margin:0 auto;width:fit-content;max-width:520px;padding:9px 16px;border-radius:6px;background:var(--ink);color:#141a45;font-weight:500;text-align:center;z-index:6}
 #hint:empty{display:none}
 body.fs #brand,body.fs #compass{opacity:0;transition:opacity .3s}
+/* with a gamepad in hand: its own hints, a white ring for where you are, and no cursor or touch controls in the way */
+.gl{display:none;font-style:normal}
+body.pad .gl{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:12px;box-shadow:inset 0 0 0 1.700px currentColor;font-size:13px;font-weight:600;line-height:1}
+.gl svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.500;stroke-linecap:round;stroke-linejoin:round}
+body.pad #c{cursor:none}body.pad #joy,body.pad #fight{display:none}
+body.pad :focus{outline:3px solid #fff;outline-offset:2px}
+body.pad #plan .pl:focus,body.pad #cartpic .set:focus{outline:none}
 body.fs #tools{opacity:.35;transition:opacity .2s}body.fs #tools:hover{opacity:1}
 
 /* ---- on the way in ---- */
@@ -83,11 +90,13 @@ body.fs #tools{opacity:.35;transition:opacity .2s}body.fs #tools:hover{opacity:1
 #ways{position:fixed;left:12px;right:12px;margin:0 auto;width:fit-content;bottom:calc(var(--dh,var(--ph)) + 22px);z-index:5;display:flex;align-items:stretch;gap:0;background:rgba(14,21,68,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:8px;transition:opacity .4s,bottom .36s cubic-bezier(.22,.9,.3,1)}
 #ways.away{opacity:0;pointer-events:none}
 #ways div{display:grid;justify-items:center;align-content:center;gap:7px;padding:13px 20px;text-align:center;line-height:1.2}
-#ways div+div{border-left:1px solid rgba(180,188,236,.2)}
+#ways{overflow:hidden}#ways div{border-left:1px solid rgba(180,188,236,.2);margin-left:-1px}
 #ways svg{height:30px;width:auto;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #ways svg .f{fill:var(--mari);stroke:none}#ways svg text{fill:var(--ink);stroke:none;font-size:11px;font-weight:600;text-anchor:middle}
 #ways span{font-size:14px;color:var(--mute)}
-#ways .touch{display:none}@media (pointer:coarse){#ways .keys{display:none}#ways .touch{display:grid}}
+#ways .touch,#ways .pd{display:none}@media (pointer:coarse){#ways .keys{display:none}#ways .touch{display:grid}}
+body.pad #ways .keys,body.pad #ways .touch{display:none}body.pad #ways .pd{display:grid}
+#ways p{margin:0;height:30px;display:flex;gap:5px;align-items:center}#ways .gl svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.500}#ways svg text.on{fill:var(--on)}
 
 /* ---- on a touch screen ---- */
 #joy{position:fixed;left:18px;bottom:calc(var(--dh,var(--ph,34px)) + 18px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(14,21,68,.28) 40%,rgba(14,21,68,.66));box-shadow:inset 0 0 0 1.5px rgba(217,221,226,.35);display:none;touch-action:none;z-index:4}
@@ -97,7 +106,7 @@ body.fs #tools{opacity:.35;transition:opacity .2s}body.fs #tools:hover{opacity:1
 #fight button:active{transform:scale(.92)}
 #fight svg{width:34px;height:34px;fill:#fff}
 @media (pointer:coarse){#joy{display:block}#fight{display:flex}}
-#standbtn{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font-size:19px;font-weight:600;padding:13px 28px;border:0;border-radius:8px;background:var(--mari);color:var(--on);box-shadow:0 6px 34px rgba(5,8,30,.6);z-index:6}
+#standbtn{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font-size:19px;font-weight:600;padding:13px 28px;border:0;border-radius:8px;background:var(--mari);color:var(--on);box-shadow:0 6px 34px rgba(5,8,30,.6);z-index:6}#standbtn{display:flex;align-items:center;gap:10px}
 
 /* ---- the cabinet: a walnut drawer under the picture. Only its front shows until it is pulled out ---- */
 #panel{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;flex-direction:column;max-height:calc(min(58vh,470px) + var(--fh));transform:translateY(calc(100% - var(--ph)));transition:transform .36s cubic-bezier(.22,.9,.3,1);will-change:transform}
@@ -117,6 +126,8 @@ body.pulling #panel,body.pulling #chat,body.pulling #joy,body.pulling #ways{tran
 #panel.open #pull .lbl::after{transform:rotate(180deg)}
 #pull .grip{width:112px;height:13px;border-radius:7px;background:linear-gradient(180deg,#f5f7f8,#bcc2c8 38%,#727982 54%,#b2b9c0);box-shadow:0 1px 0 rgba(255,235,210,.22),0 2px 5px rgba(0,0,0,.65),inset 0 -1px 1px rgba(0,0,0,.35)}
 #pull:hover .grip,#pull:focus-visible .grip{background:linear-gradient(180deg,#fff,#d3d8dd 38%,#8a919b 54%,#cad0d6)}
+#padkeys{display:none;grid-column:3;justify-self:end;align-items:center;gap:7px;white-space:nowrap;font-weight:400;color:#ecd9bb}#padkeys .gl+.gl{margin-left:-3px}#padkeys i{font-style:normal;margin-right:9px}
+body.pad.drawer #padkeys{display:flex}body.pad.drawer #pullinfo{display:none}
 #pull #pullinfo{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#ecd9bb}
 #tray{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border:solid #4b2c19;border-width:0 9px;background:linear-gradient(180deg,rgba(5,8,30,.75),rgba(5,8,30,0) 18px),var(--lining);box-shadow:inset 1px 0 0 rgba(0,0,0,.6),inset -1px 0 0 rgba(0,0,0,.6);padding-bottom:env(safe-area-inset-bottom)}
 #main{display:grid;grid-template-columns:minmax(300px,1.18fr) minmax(280px,1.12fr) minmax(240px,.92fr) minmax(200px,.78fr)}
@@ -143,7 +154,7 @@ body.pulling #panel,body.pulling #chat,body.pulling #joy,body.pulling #ways{tran
 #plan .pl .rm{transition:fill-opacity .15s,stroke-opacity .15s;fill-opacity:.17;stroke-width:.35;stroke-opacity:.85}
 #plan .pl:hover .rm{fill-opacity:.36}
 #plan .pl.here .rm{fill-opacity:.44;stroke-width:.7;stroke-opacity:1}
-#plan .pl:focus-visible .rm{stroke:var(--mari);stroke-width:1}
+#plan .pl:focus-visible .rm{stroke:var(--mari);stroke-width:1}body.pad #plan .pl:focus .rm{stroke:#fff;stroke-width:1.300;stroke-opacity:1;fill-opacity:.42}
 #plan text{fill:var(--ink);font-size:3.5px;font-weight:500;text-anchor:middle;paint-order:stroke;stroke:rgba(17,26,80,.55);stroke-width:.7px;stroke-linejoin:round}
 #plan .me{fill:var(--mari)}#plan .see{fill:var(--mari);fill-opacity:.42}#plan .who{fill:#fff}#plan .bot{fill:var(--red)}
 /* the cart */
@@ -152,7 +163,7 @@ body.pulling #panel,body.pulling #chat,body.pulling #joy,body.pulling #ways{tran
 #cartpic{width:100%;height:auto;display:block;overflow:visible}
 #cartpic .set{cursor:pointer;outline:none}
 #cartpic .set:hover .case{filter:brightness(1.18)}
-#cartpic .set:focus-visible .case{stroke:var(--mari);stroke-width:.022}
+#cartpic .set:focus-visible .case{stroke:var(--mari);stroke-width:.022}body.pad #cartpic .set:focus .case{stroke:#fff;stroke-width:.026}
 .side{display:flex;flex-direction:column;gap:14px;align-self:stretch;justify-content:flex-end}
 .side .keysrow:not(.step){display:grid;gap:3px;justify-items:stretch;max-width:200px}.side .k{padding:7px 8px}
 .step{flex-wrap:nowrap;gap:3px!important;max-width:200px}.step span{flex:1;text-align:center;white-space:nowrap}.step .k{width:38px;font-size:18px;line-height:1}
@@ -177,6 +188,7 @@ label.s b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 label.s input{grid-column:1/-1}
 select{width:100%;font-size:16px;border:0;border-radius:5px;background:rgba(255,255,255,.10);padding:8px 10px;min-height:38px}
 select option{color:#141a45;background:#fff}
+.padlist{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;margin:0;font-size:14.500px;line-height:1.3;color:var(--mute);align-items:center}.padlist dt{display:flex;gap:4px;color:var(--ink);font-weight:500}.padlist dd{margin:0}.padlist .gl{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:12px;box-shadow:inset 0 0 0 1.500px currentColor;font-size:13px;font-weight:600;line-height:1}
 .phys{display:grid;align-content:start;gap:10px;font-size:14.5px;line-height:1.45;color:var(--mute)}.phys strong{color:var(--ink);font-weight:500}
 .sw{display:flex;gap:3px}.sw div{flex:1;text-align:center;font-size:13px;color:var(--mute)}.sw i{display:block;height:26px;margin-bottom:3px}
 
@@ -219,6 +231,7 @@ body.iris #iris,body.building #iris{opacity:1}
   #ways div{padding:11px 13px}#ways span{font-size:13px}#chat{width:min(300px,70vw)}#cart{grid-template-columns:132px 1fr}.side .keysrow:not(.step),.step{max-width:none}}
 @media(max-width:680px) and (pointer:coarse){#ways{bottom:calc(var(--dh,var(--ph)) + 150px)}}
 @media(max-width:820px){#ways br{display:none}#ways div{padding-left:14px;padding-right:14px}}
+@media(max-width:680px){#padkeys i:last-child,#padkeys [data-g=lb],#padkeys [data-g=rb]{display:none!important}body.pad #ways{bottom:calc(var(--dh,var(--ph)) + 18px)}body.pad #pull{grid-template-columns:auto 1fr}body.pad #pull .grip{display:none}body.pad #pull #padkeys,body.pad #pull #pullinfo{grid-column:2}body.pad #ways div{padding:10px 9px}}
 @media(max-height:520px){#panel{max-height:calc(80vh + var(--fh))}#ways svg{height:22px}#door .hang svg{width:44px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -239,12 +252,17 @@ body.iris #iris,body.building #iris{opacity:1}
 <p id="hint" role="status"></p>
 <div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button class="k">Send</button></form></div>
 <div id="fight"><button id="punchl" aria-label="Punch with the left arm"><svg viewBox="0 0 24 24"><path d="M7 16.5V20h9v-3.2c2.2-1 3.5-3 3.5-5.8 0-4-2.6-7-6.6-7-2.7 0-4.6 1.2-5.6 3.2C5.200 7 3.600 8.400 3.600 10.600c0 2 1.300 3.400 3.400 5.900z"/></svg></button><button id="punchr" aria-label="Punch with the right arm"><svg viewBox="0 0 24 24" style="transform:scaleX(-1)"><path d="M7 16.5V20h9v-3.2c2.2-1 3.5-3 3.5-5.8 0-4-2.6-7-6.6-7-2.7 0-4.6 1.2-5.6 3.2C5.200 7 3.600 8.400 3.600 10.600c0 2 1.300 3.400 3.400 5.900z"/></svg></button></div>
-<button id="standbtn" hidden>Stand up</button>
+<button id="standbtn" hidden><b class="gl" data-g="yes"></b>Stand up</button>
 <div id="ways">
   <div class="keys"><svg viewBox="0 0 54 30"><path d="M8 15h38M14 9l-6 6 6 6M40 9l6 6-6 6"/><circle class="f" cx="27" cy="15" r="4.5"/></svg><span>Drag to look</span></div>
   <div class="keys"><svg viewBox="0 0 48 30"><rect x="17.500" y="1" width="13" height="13" rx="2"/><rect x="2" y="16" width="13" height="13" rx="2"/><rect x="17.500" y="16" width="13" height="13" rx="2"/><rect x="33" y="16" width="13" height="13" rx="2"/><text x="24" y="11.500">W</text><text x="8.500" y="26.500">A</text><text x="24" y="26.500">S</text><text x="39.500" y="26.500">D</text></svg><span>Roll about</span></div>
   <div class="keys"><svg viewBox="0 0 40 30"><rect x="3" y="8" width="14" height="14" rx="2"/><rect x="23" y="8" width="14" height="14" rx="2"/><text x="10" y="19">Q</text><text x="30" y="19">E</text></svg><span>Punch</span></div>
   <div class="keys"><svg viewBox="0 0 40 30"><path d="M9 28V3h22v25"/><rect class="f" x="16" y="12" width="8" height="8"/></svg><span>Doors open as you <br>come up to them</span></div>
+  <div class="pd"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13.500"/><circle class="f" cx="15" cy="15" r="8.500"/><text class="on" x="15" y="19">L</text></svg><span>Roll</span></div>
+  <div class="pd"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13.500"/><circle class="f" cx="15" cy="15" r="8.500"/><text class="on" x="15" y="19">R</text></svg><span>Look</span></div>
+  <div class="pd"><p><b class="gl" data-g="lt"></b><b class="gl" data-g="rt"></b></p><span>Punch</span></div>
+  <div class="pd"><p><b class="gl" data-g="yes"></b></p><span>Stand up</span></div>
+  <div class="pd"><p><b class="gl" data-g="menu"></b></p><span>Map</span></div>
   <div class="touch"><svg viewBox="0 0 54 30"><path d="M8 15h38M14 9l-6 6 6 6M40 9l6 6-6 6"/><circle class="f" cx="27" cy="15" r="4.500"/></svg><span>Drag to look</span></div>
   <div class="touch"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13"/><circle class="f" cx="18" cy="12" r="5"/></svg><span>Stick to roll</span></div>
   <div class="touch"><svg viewBox="0 0 40 30"><path d="M9 28V3h22v25"/><rect class="f" x="16" y="12" width="8" height="8"/></svg><span>Doors open as <br>you roll up</span></div>
@@ -259,7 +277,7 @@ body.iris #iris,body.building #iris{opacity:1}
 <div id="joy"><div id="knob"></div></div>
 
 <section id="panel" aria-label="Map and settings">
-<button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl">Map and settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span></button>
+<button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl"><b class="gl" data-g="menu"></b>Map and settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span><span id="padkeys" aria-hidden="true"><b class="gl" data-g="yes"></b><i>Choose</i><b class="gl" data-g="no"></b><i>Close</i><b class="gl" data-g="lb"></b><b class="gl" data-g="rb"></b><i>Next part</i></span></button>
 <div id="tray" inert>
  <div id="main">
   <section class="bay" aria-labelledby="h1"><h2 id="h1"><b>1</b>Where to</h2>
@@ -299,6 +317,9 @@ body.iris #iris,body.building #iris{opacity:1}
    <div class="bench"><h3>The mirror ball</h3><div id="sl_ball" class="bench"></div></div>
    <div class="bench"><h3>The picture</h3><div class="keysrow"><button class="k" id="t_auto">Match this machine's speed</button><button class="k" id="t_you">Show me</button></div><div id="sl_pic" class="bench"></div><p class="note" id="spp"></p><p class="note">There is a VR version: open linglab.org/funhaus in a headset's own browser and press the goggles at the top.</p>
      <div class="keysrow" id="dbgrow" hidden><button id="dbgopen" class="k">Tell Claude something's off</button></div></div>
+   <div class="bench" id="padbench" hidden><h3>The gamepad</h3><div class="keysrow"><button class="k" id="pad_flip">Flip up and down</button><button class="k" id="pad_rumble">Rumble</button></div>
+     <label class="s"><span>How fast it looks round</span><b id="v_padspeed"></b><input type="range" id="padspeed" min="0.4" max="2.5" step="0.1"></label>
+     <dl class="padlist"><dt>Left stick</dt><dd>Roll. The D-pad rolls and turns too.</dd><dt>Right stick</dt><dd>Look. Press it in to look level.</dd><dt><b class="gl" data-g="lt"></b><b class="gl" data-g="rt"></b></dt><dd>Punch left and right. So do <b class="gl" data-g="lb"></b> <b class="gl" data-g="rb"></b></dd><dt><b class="gl" data-g="yes"></b></dt><dd>Stand up, or punch with both at once, which opens or shuts a door.</dd><dt><b class="gl" data-g="see"></b></dt><dd>See yourself from behind, and back.</dd><dt><b class="gl" data-g="talk"></b></dt><dd>Speak to Rerun, or turn your mic on in a shared room.</dd><dt><b class="gl" data-g="menu"></b></dt><dd>This drawer.</dd><dt><b class="gl" data-g="full"></b></dt><dd>Full screen.</dd></dl></div>
    <div class="bench phys"><h3>How the glass works</h3><div id="rline"></div><div class="sw" id="sw"></div><div>Each mirror is soda-lime glass (n = 1.52) over silver: some light bounces off the front face, the rest goes through the glass, off the silver and back, losing a little on the way, and some of that goes round again. Slanted views go through more glass, so they come out darker and greener. No panel is quite flat, and each reflection doubles the error, so deep images drift.</div></div>
    <div class="bench phys"><h3>How the room sounds</h3><div id="acou">Turn the sound on to work out the room's acoustics.</div></div>
   </div>
@@ -2189,7 +2210,7 @@ function audioTick(){
   const geo=[P.room,P.walls,P.sides,P.width,P.height,P.ballD,P.tile,P.mf,P.mc].join();
   if(geo!==lastGeo){lastGeo=geo;requestTail();return;}
   // moved more than half a metre and stood still for half a second: refresh the tail
-  const moving=keys.size>0||jv[0]||jv[1]||!!drag;
+  const moving=keys.size>0||jv[0]||jv[1]||pad.mv[0]||pad.mv[1]||!!drag;
   if(moving)stillSince=now;
   else if(tailPos&&now-stillSince>500&&Math.hypot(cam.x-tailPos[0],cam.z-tailPos[1])>0.5)requestTail();
 }
@@ -2234,11 +2255,12 @@ function frame(now){
   requestAnimationFrame(frame);                                     // asked for first, so one bad frame never stops the picture
   if(xrSession){last=now;return;}
   const ms=now-last,dt=Math.min(0.05,ms/1000);last=now;
+  padTick(dt,now);
   let mf=0,mr=0;
   if(keys.has('w')||keys.has('arrowup'))mf+=1;if(keys.has('s')||keys.has('arrowdown'))mf-=1;
   if(keys.has('d'))mr+=1;if(keys.has('a'))mr-=1;
   if(keys.has('arrowleft')){cam.yaw-=1.6*dt;dirty=true;}if(keys.has('arrowright')){cam.yaw+=1.6*dt;dirty=true;}
-  mf-=jv[1];mr+=jv[0];
+  mf-=jv[1]+pad.mv[1];mr+=jv[0]+pad.mv[0];
   if(me.state!=='up'||me.dy<0){mf=0;mr=0;}
   me.mv=null;
   if(mf||mr){const sp=1.3*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),mx=sy*mf+cy*mr,mz=-cy*mf+sy*mr,ml=Math.hypot(mx,mz)||1;cam.x+=mx*sp;cam.z+=mz*sp;me.mv=[mx/ml,mz/ml];dirty=true;}
@@ -2559,6 +2581,131 @@ syncCart();
 window.__ways=waysShow;
 {const ys=sync;sync=function(){ys();syncCart();};}
 
+// ---------------- a gamepad ----------------
+// Xbox, PlayStation, Switch Pro and most other pads report their buttons in the same places, so one layout does for all and
+// only the names on them differ. The left stick rolls, the right one looks, triggers or bumpers punch. With the drawer out,
+// the same stick (or the D-pad) moves a highlight round it instead. Whichever was used last, pad or mouse or keys, decides
+// which hints are shown (body.pad).
+const pad={g:null,at:-1,kind:'xbox',was:[],rest:[],mv:[0,0],dir:'',next:0,wait:false,level:false,from:null,used:0,shown:false,said:false,bz:0,bs:0};
+const padSet=Object.assign({speed:1,flip:false,rumble:true},store.get('pad',{}));
+// what is printed on the buttons, in the browser's order: 0 to 3 are bottom, right, left, top
+const PADKEYS={xbox:['A','B','X','Y','LB','RB','LT','RT','view','menu'],ps:['✕','○','□','△','L1','R1','L2','R2','view','menu'],switch:['B','A','Y','X','L','R','ZL','ZR','−','+']};
+const PADICON={menu:'<svg viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h8"/></svg>',view:'<svg viewBox="0 0 12 12"><path d="M1.500 1.500h6v6h-6zM4.500 10.500h6v-6"/></svg>'};
+const padYes=()=>pad.kind==='switch'?1:0,padNo=()=>pad.kind==='switch'?0:1;      // Nintendo says yes with the right-hand button
+function padNames(){const N=PADKEYS[pad.kind],I={yes:padYes(),talk:2,see:3,lb:4,rb:5,lt:6,rt:7,full:8,menu:9,no:padNo()};for(const e of document.querySelectorAll('[data-g]')){const n=N[I[e.dataset.g]];e.innerHTML=PADICON[n]||n;}}
+function padUse(on){
+  if(document.body.classList.contains('pad')!==on)document.body.classList.toggle('pad',on);
+  if(on&&!pad.shown){pad.shown=true;$('padbench').hidden=false;if(!drawerOpen){waysShow(true);waysT=setTimeout(()=>waysShow(false),10000);}}
+}
+addEventListener('pointermove',e=>{if(pad.g&&(e.movementX||e.movementY))padUse(false);},true);
+for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(pad.g)padUse(false);},true);
+// the pad in hand: the one last used, if there are two
+function padPick(){
+  let L=[];try{L=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected&&g.buttons.length);}catch(e){}   // a viewer that keeps the page in a frame may not allow it
+  let g=L.find(q=>q.index===pad.at);
+  for(const q of L)if(q!==g&&(!g||q.buttons.some(b=>b.pressed)))g=q;
+  return g||null;
+}
+const padStick=(x,y)=>{const m=Math.hypot(x,y),d=0.16;if(!(m>d))return [0,0];const k=Math.min(1,(m-d)/(0.94-d))/m;return [x*k,y*k];};   // nothing until it has clearly moved, then smoothly up from nothing
+const padBend=v=>v*Math.pow(Math.abs(v),0.8);                                    // fine near the middle, quick at the edge
+function padTick(dt,now){
+  const g=padPick();pad.mv=[0,0];
+  if(!g){if(pad.g){pad.g=null;pad.at=-1;padUse(false);toast('Gamepad disconnected.',4000);}return;}
+  let hit=[];
+  if(!pad.g||g.index!==pad.at||g.id!==pad.g.id){                                // a new one: the press that woke it does nothing else
+    pad.at=g.index;pad.rest=[];pad.was=g.buttons.map(b=>b.pressed);
+    pad.kind=/054c|dualsense|dualshock|playstation|ps[345]\b/i.test(g.id)?'ps':/057e|switch|joy-?con|pro controller/i.test(g.id)?'switch':'xbox';
+    padNames();pad.g=g;padUse(true);padWake();
+  }
+  pad.g=g;
+  // an axis counts once it has been seen at rest, so a trigger that sits at -1 on an odd pad doesn't spin you round
+  const ax=i=>{const v=g.axes[i]||0;if(Math.abs(v)<0.3)pad.rest[i]=true;return pad.rest[i]?v:0;};
+  let L=padStick(ax(0),ax(1));const R=padStick(ax(2),ax(3)),D=[];
+  for(let i=0;i<Math.min(17,g.buttons.length);i++){const b=g.buttons[i],d=D[i]=b.pressed&&i!==6&&i!==7||b.value>(pad.was[i]?0.2:0.4);if(d&&!pad.was[i])hit.push(i);pad.was[i]=d;}
+  const dx=(D[15]?1:0)-(D[14]?1:0),dy=(D[13]?1:0)-(D[12]?1:0);
+  if(hit.length||L[0]||L[1]||R[0]||R[1])padUse(true);
+  if(hit.length)padWake();
+  if(pad.wait){if(L[0]||L[1]||dx||dy)L=[0,0];else pad.wait=false;}
+  const end=!$('pitend').hidden&&!!$('pitend').dataset.hold,box=end?$('pitend'):drawerOpen?tray:null;
+  if(box){                                                                     // the drawer, or the choice at the bottom of the pit
+    const x=pad.wait?0:dx||L[0],y=pad.wait?0:dy||L[1],d=Math.max(Math.abs(x),Math.abs(y))<0.5?'':Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):y>0?'down':'up';
+    if(d!==pad.dir){pad.dir=d;pad.next=now+340;if(d)padGo(d,box);}else if(d&&now>pad.next){pad.next=now+90;padGo(d,box);}
+    if(!end&&R[1])tray.scrollTop+=padBend(R[1])*1100*dt;
+    for(const i of hit){
+      if(i===padYes())padPress(box);
+      else if(end){if(i===padNo())$('pitback').click();}
+      else if(i===padNo()||i===9){setDrawer(false);pad.wait=true;return;}
+      else if(i===4||i===5)padBay(i===5?1:-1);
+      else if(i===8)toggleFS();
+    }
+    return;
+  }
+  pad.dir='';if(pad.wait)return;
+  pad.mv=[L[0],Math.max(-1,Math.min(1,L[1]+dy))];
+  const yaw=padBend(R[0])*2.7*padSet.speed*dt+dx*1.6*dt,pit=padBend(R[1])*1.7*padSet.speed*dt*(padSet.flip?-1:1);
+  if(yaw||pit){cam.yaw+=yaw;cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch-pit));dirty=true;if(pit)pad.level=false;}
+  if(pad.level){cam.pitch*=Math.exp(-10*dt);if(Math.abs(cam.pitch)<0.003){cam.pitch=0;pad.level=false;}dirty=true;}
+  if(L[0]||L[1]||R[0]||R[1]||dx||dy){pad.used+=dt;if(pad.used>3&&!ways.classList.contains('away'))waysShow(false);}
+  for(const i of hit){
+    if(i===4||i===6)punch('l');else if(i===5||i===7)punch('r');
+    else if(i===padYes()){if(me.state==='down')standUp();else{punch('l');punch('r');}}
+    else if(i===padNo()){if(!$('dbg').hidden)dbgOpen(false);else waysShow(false);}
+    else if(i===2){if(bot.on)$('speakbtn').click();else if(online&&!$('talkbtn').hidden)$('talkbtn').click();}
+    else if(i===3){P.view=P.view==='eye'?'orbit':'eye';sync();dirty=true;}
+    else if(i===8)toggleFS();
+    else if(i===9){setDrawer(true);planTick(1e12);plan.t=0;pad.wait=true;padAt(plan.els.get(hereNow())||padItems(tray)[0],tray);return;}
+    else if(i===11)pad.level=true;
+  }
+}
+// browsers start sound only once you have done something on the page; not all of them count a pad
+function padWake(){
+  if(!soundOn||!actx||actx.state==='running'||document.hidden)return;actx.resume().catch(()=>{});
+  if(!pad.said){pad.said=true;setTimeout(()=>{if(soundOn&&actx.state!=='running')toast("Click the page once to start the sound. This browser doesn't count a gamepad.",7000);},1200);}
+}
+// ---- the highlight: from where it is to the nearest thing that way, within a cone ----
+const padItems=box=>[...box.querySelectorAll('button,input,select,a[href],[role=button]')].filter(e=>!e.disabled&&e.type!=='file'&&e.getClientRects().length);
+function padAt(e,box){
+  if(!e)return;e.focus({preventScroll:true});let r=e.getBoundingClientRect();
+  if(box===tray){const t=tray.getBoundingClientRect(),m=40,w=tray.scrollTop;if(r.bottom>t.bottom-m)tray.scrollTop+=r.bottom-t.bottom+m;else if(r.top<t.top+m)tray.scrollTop+=r.top-t.top-m;if(tray.scrollTop!==w)r=e.getBoundingClientRect();}
+  pad.from=r;
+}
+function padGo(dir,box){
+  const A=document.activeElement,L=padItems(box),on=L.includes(A),h=dir==='left'||dir==='right',s=dir==='right'||dir==='down'?1:-1;
+  if(on&&h&&A.type==='range'){const lo=+A.min,hi=+A.max;A.value=Math.max(lo,Math.min(hi,+A.value+s*Math.max(+A.step||0,(hi-lo)/40)));A.dispatchEvent(new Event('input',{bubbles:true}));return;}
+  if(on&&h&&A.tagName==='SELECT'){A.selectedIndex=(A.selectedIndex+s+A.length)%A.length;A.dispatchEvent(new Event('change',{bubbles:true}));return;}
+  const a=on?A.getBoundingClientRect():pad.from;if(!a){padAt(L[0],box);return;}
+  const apart=(p,q,u,v)=>Math.max(0,u-q,p-v);let best=null,bd=1e9;
+  for(const e of L){
+    if(e===A)continue;const r=e.getBoundingClientRect(),dx=(r.left+r.right-a.left-a.right)/2,dy=(r.top+r.bottom-a.top-a.bottom)/2,go=s*(h?dx:dy);
+    if(go<6)continue;
+    const gap=Math.max(0,h?(s>0?r.left-a.right:a.left-r.right):(s>0?r.top-a.bottom:a.top-r.bottom)),off=h?apart(a.top,a.bottom,r.top,r.bottom):apart(a.left,a.right,r.left,r.right);
+    if(off>gap*1.3+16)continue;
+    const d=gap+off*2+Math.abs(h?dy:dx)*0.3+go*0.1;if(d<bd){bd=d;best=e;}
+  }
+  if(best)padAt(best,box);
+}
+function padPress(box){
+  const e=document.activeElement;if(!padItems(box).includes(e)){padGo('down',box);return;}
+  if(e.type==='range')return;if(e.tagName==='SELECT'){padGo('right',box);return;}
+  if(e.click)e.click();else e.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  if(e.classList.contains('pl')){setDrawer(false);pad.wait=true;}                 // off you go
+  else if(e.id==='ws'&&!$('workshop').hidden)setTimeout(()=>padAt($('presets').children[0],tray),450);
+  else if(e.id==='wsx')padAt($('ws'),tray);
+  else if(e.dataset.tv==='file'&&navigator.userActivation&&!navigator.userActivation.isActive)note('This browser only opens a file for a click or a key, so use the mouse for this one.');
+}
+function padBay(s){                                                              // on to the next compartment, or bench in the workshop
+  const L=[...tray.querySelectorAll('.bay,#workshop>.benches>.bench')].filter(b=>padItems(b).length),i=L.findIndex(b=>b.contains(document.activeElement)),b=L[i<0?0:(i+s+L.length)%L.length];if(b)padAt(padItems(b)[0],tray);}
+// ---- a knock you can feel; a big one isn't cut short by a small one ----
+function buzz(strong,weak,ms){
+  const g=pad.g;if(!g||!padSet.rumble||!document.body.classList.contains('pad'))return;
+  const t=performance.now(),q=strong+weak*0.5,a=g.vibrationActuator;if(t<pad.bz&&q<pad.bs||!a||!a.playEffect)return;pad.bz=t+ms;pad.bs=q;
+  try{const p=a.playEffect('dual-rumble',{startDelay:0,duration:ms,strongMagnitude:Math.min(1,strong),weakMagnitude:Math.min(1,weak)});if(p&&p.catch)p.catch(()=>{});}catch(e){}
+}
+function padSync(){$('pad_flip').classList.toggle('on',!!padSet.flip);$('pad_rumble').classList.toggle('on',!!padSet.rumble);$('padspeed').value=padSet.speed;$('v_padspeed').textContent=(+padSet.speed).toFixed(1)+' ×';}
+for(const k of ['flip','rumble'])$('pad_'+k).addEventListener('click',()=>{padSet[k]=!padSet[k];store.set('pad',padSet);padSync();if(k==='rumble')buzz(0.6,0.6,180);});
+$('padspeed').addEventListener('input',e=>{padSet.speed=+e.target.value;store.set('pad',padSet);padSync();});
+padSync();padNames();
+
 // ---------------- online: a relay passes positions, chat and call setup; pictures and voices go browser to browser ----------------
 const RELAY=(()=>{const q=new URLSearchParams(location.search).get('relay');return q&&/^wss?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)?q:'wss://funhaus-relay.samuelling.workers.dev';})();
 const onSite=/(^|\.)linglab\.org$|^samuelling\.github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -2841,7 +2988,7 @@ function punch(side){
   me[k]=t;me[side==='r'?'checkR':'checkL']=true;dirty=true;
   if(Math.abs(me.pl-me.pr)<0.4)me.doorAt=t+REACH_AT;    // both fists at once
   if(online)send({t:'punch',s:side});
-  whoosh();
+  whoosh();buzz(0,0.3,45);
 }
 // where a cart's glove is at full reach, in the room
 function gloveFrom(x,z,yaw,side){const sx=side==='r'?1:-1,sy=Math.sin(yaw),cy=Math.cos(yaw),lx=0.20*sx,lz=0.82;return [x+lx*cy+lz*sy,z+lx*sy-lz*cy];}
@@ -2857,7 +3004,7 @@ function checkLanded(side){
   if(!best)return;
   const bx=best===bot?bot.x:best.dx,bz=best===bot?bot.z:best.dz;
   let dx=bx-cam.x,dz=bz-cam.z;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
-  clank(bx,bz,false);
+  clank(bx,bz,false);buzz(0.5,0.8,120);
   if(best===bot){botHit(dx,dz);return;}
   send({t:'hit',to:best.id,dx:Math.round(dx*1000)/1000,dz:Math.round(dz*1000)/1000});
   if((best.dtilt||0)>1.2){best.shoveT=nowS();return;}                          // already down: that was a shove
@@ -2877,7 +3024,7 @@ function onHit(from,dx,dz){
   if(from!=='bot'&&(!p||!p.st||Math.hypot(p.dx-cam.x,p.dz-cam.z)>2))return;   // too far away to have reached
   if(P.av==='pillar')return;
   const before=me.state;
-  if(me.state==='up')clank(cam.x,cam.z,false);
+  if(me.state==='up')clank(cam.x,cam.z,false);buzz(0.9,0.6,200);
   if(takeHit(me,cam,dx,dz,from==='bot'?0.27:0.36)&&before==='up'){
     const who=from==='bot'?'Rerun':(p.name||'Someone');
     chatLine('',`${who} knocked you over. Press Space or Stand up to get back up.`,true);
@@ -2900,7 +3047,7 @@ function pitTick(dt){
     // keep the way you were going, so the cart clears the ledge
     const [ex,ez]=doorE(),w=whereIs(cam.x,cam.z),hw=doorHW(),cs=Math.max(-hw,Math.min(hw,w.sd)),ca=Math.min(w.al,P.width/2+HALL.HL+HALL.LEDGE);
     let ox=(w.al-ca)*ex-(w.sd-cs)*ez,oz=(w.al-ca)*ez+(w.sd-cs)*ex;const l=Math.hypot(ox,oz)||1;me.fo=[ox/l,oz/l];
-    $('standbtn').hidden=true;
+    $('standbtn').hidden=true;buzz(0.35,0.5,350);
     if(online)chatLine('','You went over the edge.',true);
     if(bot.on)botEvent('[They just went over the ledge and are falling into the pit.]',true);
   }
@@ -2908,7 +3055,7 @@ function pitTick(dt){
   if(me.dy>-3){cam.x+=me.fo[0]*0.7*dt;cam.z+=me.fo[1]*0.7*dt;}
   if(me.dy<-28){el.hidden=false;el.style.opacity=Math.min(1,(-me.dy-28)/34).toFixed(3);el.classList.toggle('dim',me.dy>-62);}
   if(me.dy<=-62&&!el.dataset.hold){
-    el.dataset.hold='1';me.dy=-62;me.dvy=0;el.style.opacity='1';el.classList.remove('dim');
+    el.dataset.hold='1';buzz(1,1,600);me.dy=-62;me.dvy=0;el.style.opacity='1';el.classList.remove('dim');
     const n=Math.max(1,Math.min(6,myCart.n|0)),host=/(^|\.)linglab\.org$|^samuelling\.github\.io$/.test(location.hostname);
     const a=$('pitgo');a.href='https://linglab.org/tunnel/?from=funhaus&sets='+n+'&styles='+myCart.styles.slice(0,n).join('')+'&av='+(P.av==='pillar'?'pillar':'stack');
     if(host)a.removeAttribute('target');else{a.target='_blank';a.rel='noopener';}
@@ -2933,7 +3080,7 @@ function fighterTick(F,pos,dt,cart,yaw){
     if(w||F.tilt){F.tilt=w;dirty=true;}
   }else if(F.state==='falling'){
     F.tv+=7*Math.cos(Math.min(F.tilt,1.5)*0.5)*dt;F.tilt+=F.tv*dt;
-    if(F.tilt>=Math.PI/2){F.tilt=Math.PI/2;F.state='down';F.downAt=t;clank(pos.x+F.fd[0]*1.1,pos.z+F.fd[1]*1.1,true);}
+    if(F.tilt>=Math.PI/2){F.tilt=Math.PI/2;F.state='down';F.downAt=t;clank(pos.x+F.fd[0]*1.1,pos.z+F.fd[1]*1.1,true);if(F===me)buzz(1,1,420);}
     dirty=true;
   }else if(F.state==='rising'){F.tilt-=1.9*dt;if(F.tilt<=0){F.tilt=0;F.state='rebuild';}dirty=true;}
   else if(F.state==='rebuild'){if(F.rig.mode==='on'){F.state='up';F.bal=0;F.wob=0.05;F.wobT=t;}}
@@ -3134,7 +3281,7 @@ function tryDoor(){
     if(Math.abs(sd)>doorHW()+0.3)continue;
     const fromRoom=al<=A&&A-al<1.45&&face>0.55,fromHall=al>A&&al-A<1.45&&face<-0.55;
     if(!fromRoom&&!fromHall)continue;
-    setDoor(which,which===1?!P.door:which===2?!P.door2:!P[which.key]);return;
+    setDoor(which,which===1?!P.door:which===2?!P.door2:!P[which.key]);buzz(0.5,0.4,160);return;
   }
 }
 function doorSound(open,which){
@@ -3390,7 +3537,7 @@ function boboPunch(g,fromX,fromZ){
   if(!bobo.dolls||!xrOn(XR[1]))return;const [gx,gz]=boboLocal(g[0],g[1]),[fx,fz]=boboLocal(fromX,fromZ);let hit=null,hd=0.5;
   for(const d of bobo.dolls){if(d.s<0.7)continue;const px=d.x+d.tx*0.9,pz=d.z+d.tz*0.9,dd=Math.hypot(px-gx,pz-gz);if(dd<hd){hd=dd;hit=d;}}
   if(!hit)return;let dx=hit.x-fx,dz=hit.z-fz;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
-  hit.vx+=dx*5.5;hit.vz+=dz*5.5;bobo.quiet=0;boing(hit);
+  hit.vx+=dx*5.5;hit.vz+=dz*5.5;bobo.quiet=0;boing(hit);if(fromX===cam.x&&fromZ===cam.z)buzz(0.25,0.6,100);
 }
 function boboTick(now){
   const near=xrOn(XR[1])&&XR[1].st.v>0;if(!near)return;
@@ -3489,7 +3636,7 @@ function pressTick(now){
     if(inPress(cam.x,cam.z)&&!(me.dy<0)){pressCrush(me);press.shake=1;chatLine('','The press flattened you. Stay down until it lifts.',true);}
     else if(nr>0.3)press.shake=0.5*nr;
     if(bot.on&&!(bot.dy<0)&&inPress(bot.x,bot.z)){pressCrush(bot);botEvent('[The ceiling press in the Rainboa Room just came down and flattened you. You are lying squashed on the floor.]',true);}
-    pressBoom(nr);
+    pressBoom(nr);if(nr>0.08)buzz(nr,nr*0.7,560);
   }
   if(prev<-PRESS.WARN&&s>=-PRESS.WARN&&bot.on&&!(bot.dy<0)&&whereIs(bot.x,bot.z).xr===XR[1])
     botEvent('[A siren and a red alarm just went off in the Rainboa Room: the ceiling press is about to come down. Shout a warning.]',true);
@@ -3607,12 +3754,12 @@ function snkTick(now){
       if(b[0][0]*ex+b[0][2]*ez>A+XR[1].HL)snk.inRoom=true;
       dmin=Math.min(dmin,Math.hypot(b[0][0]-cam.x,b[0][1]-1.2,b[0][2]-cam.z));
       if(t>=sn.TR)rush=true;
-      if(sn.landed!==ev.n&&t>=sn.tL){sn.landed=ev.n;if(t-sn.tL<0.3)snkThud(Math.hypot(sn.px-cam.x,sn.pz-cam.z));}
+      if(sn.landed!==ev.n&&t>=sn.tL){sn.landed=ev.n;if(t-sn.tL<0.3){const d=Math.hypot(sn.px-cam.x,sn.pz-cam.z);snkThud(d);if(d<7)buzz(0.4*(1-d/7),0.2,90);}}
     }
     // the doors open ahead of the swarm
     snk.open4=snk.n>0&&t>ev.T0+SNK.RUSH-2.5;snk.open1=snk.open4;
     if(rush&&snk.told!==ev.n&&bot.on&&P.room==='oct'){snk.told=ev.n;botEvent('[A swarm of rainbow boa constrictors just dropped out of chutes in the Rainboa Room ceiling and is rushing out through the octagon, down the hall and over the ledge into the pit.]',true);}
-    snkSound(snk.n?dmin:1e9,rush);
+    snkSound(snk.n?dmin:1e9,rush);if(rush&&dmin<2.8)buzz(0.10,0.08+0.3*(1-dmin/2.8),110);
   }else{snk.open1=snk.open4=false;snkSound(1e9,false);}
   if(snk.n||was){snk.dirty=true;dirty=true;}
 }
@@ -3713,7 +3860,7 @@ function dbgState(){
   return {page:location.origin+location.pathname,built:document.lastModified,ua:navigator.userAgent,gpu,dpr:devicePixelRatio,window:[innerWidth,innerHeight],canvas:[cv.width,cv.height],
     fps:Math.round(dbg.fps*10)/10,samples:n,settings:set,camera:{x:+cam.x.toFixed(2),z:+cam.z.toFixed(2),yaw:+cam.yaw.toFixed(3),pitch:+cam.pitch.toFixed(3)},
     place:R+(w.xr&&w.rg===w.xr.rgH?' hall':''),region:w.rg,me:{state:me.state,fallen:me.dy<0},online:!!netLive(),others:peers.size,bot:bot.on,
-    sound:!!soundOn,screens:tv,press:{phase:+press.s.toFixed(1),plate:+press.H.toFixed(2)},snakes:snk.n,xr:!!xrSession};
+    sound:!!soundOn,screens:tv,gamepad:pad.g?pad.g.id:null,press:{phase:+press.s.toFixed(1),plate:+press.H.toFixed(2)},snakes:snk.n,xr:!!xrSession};
 }
 const dbgEsc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 function dbgRender(){
