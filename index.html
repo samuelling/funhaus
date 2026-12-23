@@ -397,7 +397,7 @@ vec3 plank(vec2 lc,vec3 h,vec2 g1,vec2 g2){vec2 s=vec2(1./2.4,1./0.6);float fl=h
 vec3 boards(vec2 q,vec2 g1,vec2 g2,out float gl){
   const float W=0.14,L=1.9;float row=floor(q.y/W),off=h3(row,3.,1.).x*L*7.,x=q.x+off,sg=floor(x/L);vec3 h=h3(row,sg,11.);
   vec2 lc=vec2(x-sg*L,q.y-row*W),f=abs(g1)+abs(g2);float far=smoothstep(0.05,0.30,max(f.y,f.x*0.12));
-  vec3 c=plank(lc,h,g1,g2);c*=mix(0.72+0.34*h.y,0.89,far);c=mix(c,c*vec3(1.05,0.97,0.90),h.x*(1.-far));
+  vec3 c=plank(lc,h,g1,g2);c*=mix(0.72+0.34*h.y,0.89,far);c=mix(c,c*vec3(1.03,0.98,0.92),h.x*(1.-far));
   float gap=max(cov(min(lc.y,W-lc.y),0.0011,f.y),cov(min(lc.x,L-lc.x),0.0012,f.x));gl=(1.-0.8*gap)*(0.75+0.5*h.z);
   return c*(1.-0.82*gap);}
 // herringbone parquet, 7 x 35 cm blocks: a lattice of one flat and one upright block
@@ -730,7 +730,7 @@ vec3 glow(int k,vec3 p,vec3 n,vec3 d){
   if(k<3)return LC[k]*s*2.5+vec3(0.30,0.28,0.24)*c*c*c;
   float r=length(vec2(p.x,p.y+0.6)),f=foot/0.36,w=0.94/6.,b=(r-0.36)/w,i=clamp(floor(b),0.,5.);
   vec3 q=band(5.-i);if(abs(n.z)>0.5)q*=1.-0.75*max(cov(fract(b)*w,0.014,f),cov((1.-fract(b))*w,0.014,f));return q*s*2.3;}
-uniform vec4 uLamp;uniform float uInset;                       // the globe's height and size, the solids' height and size; how far from the door they hang
+uniform vec4 uLamp;uniform float uInset,uLit;                       // the globe's height and size, the solids' height and size; how far from the door they hang
 vec3 doorLamp(int k){return vec3(uDE[k].x*(uA-uInset),uLamp.z,uDE[k].y*(uA-uInset));}
 
 // ---------------- light ----------------
@@ -769,7 +769,7 @@ float vis(vec3 p,vec3 l,float d){
 float ball(vec3 p,vec3 n,vec3 c){vec3 l=c-p;float d=dot(l,l);return max(0.,(dot(n,l)*inversesqrt(d)+0.12)/1.12)/(d+0.25);}   // a round light's falloff
 // a lamp seen in something glossy: a disc, blurred by the surface
 vec3 glint(vec3 l,float s,vec3 r,float q,vec3 c){float d=length(l),a=s/d,g=acos(clamp(dot(r,l)/d,-1.,1.)),k=a/(a+q*0.8);return c*(1.-smoothstep(max(a-q*0.5,0.),a+q*1.1+0.002,g))*k*k;}
-const vec3 OAK=vec3(0.36,0.215,0.105),ULT=vec3(0.020,0.046,0.40);   // roughly what the floor and the ceiling look like from a way off
+const vec3 OAK=vec3(0.345,0.225,0.118),ULT=vec3(0.020,0.046,0.40);   // roughly what the floor and the ceiling look like from a way off
 
 // what falls on a point (already divided by pi): times the surface's colour it is what you see
 vec3 light(vec3 p,vec3 n){
@@ -778,8 +778,8 @@ vec3 light(vec3 p,vec3 n){
   if(rg==0){
     // the globe, from a random point on it each frame so its shadows are soft; then the four solids
     vec3 g=vec3(0.,uLamp.x,0.),q=g+sphDir(dith(1.))*uLamp.y*0.95,l=q-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;
-    if(nl>0.){float v=foot<0.05?vis(p+n*2e-3,l/d,d-uLamp.y):0.92;e+=LAMPL*23.*nl*v/(d2+0.3)*(n.y<-0.5?0.42:1.);}
-    for(int k=0;k<4;k++){if(uDW[k]<0)continue;e+=LC[k]*7.*ball(p,n,doorLamp(k));}
+    if(nl>0.){float v=foot<0.05?vis(p+n*2e-3,l/d,d-uLamp.y):0.92;e+=LAMPL*23.*uLit*nl*v/(d2+0.3)*(n.y<-0.5?0.42:1.);}
+    for(int k=0;k<4;k++){if(uDW[k]<0)continue;e+=LC[k]*7.*uLit*ball(p,n,doorLamp(k));}
     e+=mix(vec3(0.28,0.21,0.15),vec3(0.29,0.31,0.42),0.5+0.5*n.y);
     if(n.y>0.5&&p.y<0.2)e*=under(p.xz);return e;}
   vec3 l=loc(p),m=locD(n);
@@ -811,8 +811,8 @@ vec3 light(vec3 p,vec3 n){
     if(n.y>0.5&&l.y<0.05)e*=under(p.xz);return e;}
 #elif MODE==1
   // the mirror ball: a warm globe at the crown and the four solids hung round the middle
-  vec3 g=vec3(0.,uLamp.x,0.),l=g+sphDir(dith(1.))*uLamp.y*0.95-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;if(nl>0.)e+=LAMPL*20.*nl*vis(p+n*2e-3,l/d,d-uLamp.y)/(d2+0.3);
-  for(int k=0;k<4;k++)e+=LC[k]*9.*ball(p,n,vec3(uDE[k].x,0.,uDE[k].y)*uInset+vec3(0.,uLamp.z,0.));
+  vec3 g=vec3(0.,uLamp.x,0.),l=g+sphDir(dith(1.))*uLamp.y*0.95-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;if(nl>0.)e+=LAMPL*20.*uLit*nl*vis(p+n*2e-3,l/d,d-uLamp.y)/(d2+0.3);
+  for(int k=0;k<4;k++)e+=LC[k]*9.*uLit*ball(p,n,vec3(uDE[k].x,0.,uDE[k].y)*uInset+vec3(0.,uLamp.z,0.));
   e+=vec3(0.16,0.15,0.18);if(n.y>0.5&&p.y<0.2)e*=under(p.xz);
 #else
   e=uRoom*(0.75+0.35*n.y)+vec3(0.02,0.025,0.05);if(n.y>0.5&&p.y<0.2)e*=under(p.xz);
@@ -1331,7 +1331,7 @@ void main(){
     else if(ob==1){vec3 m=(p-vec3(0.,1.15,0.))/0.25;if(uCenter==2)surf(METAL,m,vec3(0.72,0.73,0.76),1.,0.);else surf(MATT,m,vec3(0.72,0.055,0.03),1.,0.05);}
     else if(ob==2)surf(MATT,gN,vec3(0.74,0.72,0.68),0.,0.4);
 #if MODE==0
-    else if(ob==4){surf(MATT,gN,snakeCol(),1.,0.12);float c=sat(-dot(rd,gN));hE=(0.5+0.5*cos(6.2832*(c*1.6+gSnkU*0.5+gSnkA*0.15+vec3(0.,0.33,0.67))))*pow(1.-c,1.4)*0.55*light(p,gN);hL=1.;}
+    else if(ob==4){surf(MATT,gN,snakeCol(),1.,0.12);float c=sat(-dot(rd,gN));hE=(0.5+0.5*cos(6.2832*(c*1.6+gSnkU*0.5+gSnkA*0.15+vec3(0.,0.33,0.67))))*pow(1.-c,1.8)*0.42*light(p,gN);hL=1.;}
 #endif
     else if(bTV)setSkin();else hG=hN;                            // a cart, or a mirror pillar
     float L1=gL+bt;
@@ -1392,7 +1392,7 @@ vec3 wood(vec2 p){
   vec2 c=p*vec2(170.,470.);vec3 k=h3(floor(c),vec2(170.,470.),9.);float po=step(k.x,0.10+0.50*early)*smoothstep(0.5,0.25,abs(fract(c.y)-0.5))*step(abs(fract(c.x)-0.5),0.30+0.2*k.y);v-=po*0.20;
   // the silver flecks across it
   float fl=smoothstep(0.55,0.8,gn(p*vec2(16.,70.),vec2(16.,70.),12.))*0.10;v+=fl;
-  vec3 a=mix(vec3(0.150,0.074,0.030),vec3(0.560,0.355,0.180),clamp(v,0.,1.));return a*mix(vec3(1.05,0.97,0.90),vec3(0.98,1.01,1.04),br);}
+  vec3 a=mix(vec3(0.140,0.078,0.034),vec3(0.535,0.375,0.205),clamp(v,0.,1.));return a*mix(vec3(1.04,0.97,0.90),vec3(0.98,1.01,1.03),br);}
 float moss(vec2 p){vec3 a=wor(p*vec2(9.),vec2(9.),20.),b=wor(p*vec2(34.),vec2(34.),21.),c=wor(p*vec2(110.),vec2(110.),22.);
   return (1.-a.x*a.x)*0.50+(1.-b.x)*0.30+(1.-c.x)*0.20+0.12*fb(p,vec2(6.),4,23.);}
 void main(){
@@ -1784,7 +1784,7 @@ function woodLoad(){
 }
 // ---------------- the pictures a frame passes through ----------------
 const hasF=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
-let useF=hasF,W=0,H=0,tw=0,th=0,ping=0,n=0,fresh=true,tick=0,trace=null,hist=[],glow=[];
+let useF=hasF&&!/[?&]direct\b/.test(location.search),W=0,H=0,tw=0,th=0,ping=0,n=0,fresh=true,tick=0,trace=null,hist=[],glow=[];
 function target(w,h,count=1,lin=true){
   const t=[],f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
   for(let i=0;i<count;i++){const x=texture(0,gl.TEXTURE_2D,[...(lin?LIN:NEAR),...CLAMP]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0);t.push(x);}
@@ -2275,7 +2275,7 @@ function draw(blend,xr){
   const es=[doorE(),doorE2(),xrE(XR[0]),xrE(XR[1])],ball=P.room==='ball';
   gl.uniform2fv(U.uDE,arr2(i=>es[i],4));gl.uniform1fv(U.uDV,oct?[door.v,door2.v,xrOn(XR[0])?XR[0].st.v:0,xrOn(XR[1])?XR[1].st.v:0]:[0,0,0,0]);
   gl.uniform1iv(U.uDW,oct?[doorWall(),doorWall2(),xrOn(XR[0])?XR[0].wall():-1,xrOn(XR[1])?XR[1].wall():-1]:[-1,-1,-1,-1]);gl.uniform1f(U.uHW,doorHW());
-  const L4=lamps();gl.uniform4f(U.uLamp,L4[0],L4[1],L4[2],L4[3]);gl.uniform1f(U.uInset,L4[4]);
+  const L4=lamps();gl.uniform4f(U.uLamp,L4[0],L4[1],L4[2],L4[3]);gl.uniform1f(U.uInset,L4[4]);gl.uniform1f(U.uLit,Math.min(1.35,Math.max(0.2,Math.pow(ball?P.ballD/8:Math.min(A/5,P.height/5.4),1.7))));   // smaller rooms need smaller lamps
   gl.uniform1i(U.uMaxB,xr?Math.min(P.bounces,18):P.bounces);
   gl.uniform1f(U.uSR,P.ballD/2);gl.uniform1f(U.uSC,P.ballD/4);gl.uniform1f(U.uTile,P.tile/100);gl.uniform1f(U.uWob,P.wob*Math.PI/180);gl.uniform1f(U.uGrout,P.grout/1000);
   gl.uniform1f(U.uIron,P.iron);gl.uniform1f(U.uThick,P.thick);gl.uniform1f(U.uWave,P.wave);gl.uniform1f(U.uFrame,P.seam/200);gl.uniform1f(U.uExp,P.exp);
@@ -3247,8 +3247,8 @@ function feedMake(cell,idx){
         onStateChange:e=>{if(e.data===1){pl.playing=true;feed.everPlayed=true;feed.fails=0;}
           // the browser paused it for being unmuted before anyone touched the page: silent again until they do
           else if(e.data===2&&pl.vol>0){feed.soundBlocked=true;pl.vol=0;try{e.target.mute();e.target.playVideo();}catch(_){}
-            if(++feed.blocks>=2&&!feed.noSound){feed.noSound=true;const h=$('hint'),t=h.textContent;
-              h.textContent="This browser won't let the webcams play with sound, so they stay muted here. Chrome allows it.";setTimeout(()=>{h.textContent=t;},9000);}}},
+            if((!navigator.userActivation||navigator.userActivation.hasBeenActive)&&++feed.blocks>=2&&!feed.noSound){feed.noSound=true;const h=$('hint'),t=h.textContent;
+              h.textContent="This browser won't play the webcams with sound, so they stay muted here."+(/Chrome\//.test(navigator.userAgent)?'':' Chrome will.');setTimeout(()=>{h.textContent=t;},9000);}}},
         onError:()=>feedSwap(pl)}});
   }).catch(()=>{});
   return pl;
