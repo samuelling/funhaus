@@ -5,196 +5,295 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
 <meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets with robot boxing arms that can knock other carts over (their sets spill and get stacked back on), a talking sparring bot, a door to a mirrored hallway and a pit open to a moving cloud sky, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#121b52">
+<link rel="preload" href="assets/jost.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{color-scheme:dark;--bg:#07100e;--ink:#e9f2ef;--dim:#9fb3ad;--panel:rgba(8,20,18,.86);--line:rgba(180,230,215,.16);--acc:#7fe0c2;--warm:#ffcf9a;--fh:34px;--ph:calc(var(--fh) + env(safe-area-inset-bottom,0px))}
+@font-face{font-family:Jost;src:url(assets/jost.woff2) format("woff2");font-weight:100 900;font-display:swap}
+/* walnut and nickel for the cabinet, ultramarine for its lining, marigold for whatever is chosen */
+:root{color-scheme:dark;--ink:#f4f5ff;--mute:#b4bcec;--lining:#19246c;--deep:#111a50;--night:#0b1138;--walnut:#6b4026;--nickel:#d9dde2;--mari:#ffc52e;--on:#231802;--red:#f0442e;
+  --blue:#5aa8ff;--amber:#ffb324;--green:#3fd06c;--fh:40px;--ph:calc(var(--fh) + env(safe-area-inset-bottom,0px))}
 body.fs{--ph:0px;--dh:0px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Sora,system-ui,sans-serif;overflow:hidden}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--night);color:var(--ink);font:400 15px/1.4 Jost,Futura,"Century Gothic",system-ui,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2.5px solid var(--mari);outline-offset:2px}
 </style>
 </head>
 <body>
 <style>
-#c{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--ph,0px));display:block;touch-action:none;cursor:grab;background:#000}
+#c{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--ph,0px));display:block;touch-action:none;cursor:grab;background:var(--night)}
 #c:active{cursor:grabbing}
-.hud{position:fixed;top:12px;left:14px;right:14px;pointer-events:none;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.hud h1{margin:0;font-size:clamp(16px,3vw,22px);line-height:1.05;font-weight:700;text-shadow:0 2px 12px #000}
-.hud p{margin:2px 0 0;color:var(--dim);font-size:11.5px;text-shadow:0 1px 6px #000}
-body.fs #panel,body.fs .hud h1,body.fs .hud p,body.fs #spp{display:none}
-.hudr{display:flex;align-items:center;gap:8px;pointer-events:auto}
-#fsbtn,#vrbtn{background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-body.fs #fsbtn{opacity:.55}body.fs #fsbtn:hover{opacity:1}
-#spp{font-size:13px;color:var(--dim);text-shadow:0 1px 6px #000;white-space:nowrap}
-</style>
-<canvas id="c"></canvas>
-<div id="ytl" aria-hidden="true"></div>
-<header class="hud"><div><h1>Funhaus</h1><p id="hint">Drag to look · WASD / arrows to walk · Q / E to punch · V to speak to the bot · F for full screen</p></div><div class="hudr"><div id="spp"></div><button id="vrbtn">VR</button><button id="fsbtn">Full screen</button></div></header>
-
-<style>
-#joy{position:fixed;left:18px;bottom:calc(var(--dh,var(--ph,34px)) + 16px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:112px;height:112px;border-radius:50%;border:1.5px solid var(--line);background:rgba(0,0,0,.25);display:none;touch-action:none}
-#knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(127,224,194,.35);border:1.5px solid var(--acc)}
-@media (pointer:coarse){#joy{display:block}}
-/* The settings are a drawer in a walnut TV cabinet below the picture. Only its front shows until it is pulled out. */
-#panel{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:calc(42vh + var(--fh));transform:translateY(calc(100% - var(--ph)));transition:transform .36s cubic-bezier(.22,.9,.3,1);will-change:transform}
-#panel.open{transform:none}
-body.pulling #panel,body.pulling #chat,body.pulling #joy{transition:none}
-@keyframes peek{0%,100%{transform:translateY(calc(100% - var(--ph)))}45%{transform:translateY(calc(100% - var(--ph) - 22px))}}
-#panel.peek{animation:peek .9s cubic-bezier(.3,.7,.3,1) 1.4s 1}
-#pull{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;width:100%;height:var(--ph);min-height:0;padding:0 16px env(safe-area-inset-bottom,0px);border:0;border-top:1px solid #b07a4e;border-radius:0;cursor:ns-resize;touch-action:none;-webkit-user-select:none;user-select:none;color:#f6e7cd;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;text-shadow:0 -1px 0 rgba(0,0,0,.55);outline-offset:-3px;
-  background:linear-gradient(180deg,rgba(255,226,190,.16),rgba(255,226,190,0) 28%,rgba(0,0,0,.3)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='40'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.35' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13  0 0 0 0 0.05  0 0 0 0 0.02  0.9 0.6 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='600' height='40' filter='url(%23g)'/%3E%3C/svg%3E") 0 0/600px 100% repeat-x,
-    repeating-linear-gradient(179.2deg,rgba(0,0,0,0) 0 5px,rgba(0,0,0,.09) 5px 6px,rgba(0,0,0,0) 6px 13px,rgba(255,210,160,.05) 13px 14px),
-    linear-gradient(90deg,#5b3620,#70442a 22%,#5a341e 48%,#734730 74%,#57321c);
-  box-shadow:inset 0 1px 0 rgba(255,225,190,.2),inset 0 -1px 0 rgba(0,0,0,.55),0 -8px 22px rgba(0,0,0,.55)}
-#panel.open #pull{height:var(--fh);padding-bottom:0}
-#pull .lbl{justify-self:start;display:flex;align-items:center;gap:8px;white-space:nowrap}
-#pull .lbl::after{content:"";border:4px solid transparent;border-bottom-color:currentColor;border-top-width:0;opacity:.8;transition:transform .3s}
-#panel.open #pull .lbl::after{transform:rotate(180deg)}
-#pull .grip{width:104px;height:12px;border-radius:7px;background:linear-gradient(180deg,#f3f5f4,#b6bbba 38%,#6c7271 54%,#aab0ae);box-shadow:0 1px 0 rgba(255,235,210,.22),0 2px 5px rgba(0,0,0,.65),inset 0 -1px 1px rgba(0,0,0,.35)}
-#pull:hover .grip,#pull:focus-visible .grip{background:linear-gradient(180deg,#fff,#cdd2d1 38%,#7d8382 54%,#c2c7c5)}
-#pull #pullinfo{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;letter-spacing:.02em;text-transform:none;font-size:11.5px;color:#ecd9bb}
-#tray{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:9px 12px calc(8px + env(safe-area-inset-bottom));border:solid #4b2c19;border-width:0 7px;background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,0) 16px),#0a1513;box-shadow:inset 1px 0 0 rgba(0,0,0,.6),inset -1px 0 0 rgba(0,0,0,.6)}
-@media(max-width:600px){#pull .grip{width:76px}#tray{border-width:0 5px;padding-left:9px;padding-right:9px}}
-#presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
-#presets::-webkit-scrollbar{display:none}
-#presets button{flex:none}
-@media(max-width:600px){button{padding:4px 9px;min-height:30px;font-size:12px}.seg button{padding:4px 0;min-width:30px}.note{font-size:11px}}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.row{gap:5px}.row+.row{margin-top:5px}
-button{font:inherit;font-size:14px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:5px 11px;min-height:32px;cursor:pointer;font-size:12.5px}
-button:hover{background:rgba(255,255,255,.12)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button.on{background:var(--acc);color:#04201a;border-color:var(--acc);font-weight:600}
-.seg{display:flex;gap:4px;align-items:center}
-.seg span{color:var(--dim);font-size:13px;margin-right:4px}
-.seg button{padding:4px 8px;min-width:32px}.seg span{font-size:11.5px}
-#ws{margin-left:auto}
-.vol{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim)}.vol input{width:110px;accent-color:var(--acc);height:28px}.rtq{font-size:11.5px;color:var(--dim)}
-#room button{min-width:0;padding:4px 10px}
-#wallsrow button,#yourow button{min-width:0;padding:4px 10px}
-#fsbtn,#vrbtn{white-space:nowrap}
-@media(max-width:600px){#panel button{padding:3px 8px;min-height:28px;font-size:11.5px}#panel .seg button{padding:3px 0;min-width:26px}#room button,#tv button{padding:3px 8px!important;min-width:0!important}#panel .note{font-size:10.5px}#spp{display:none}.hud p{font-size:10.5px}#sidenote{display:none}#panel{max-height:calc(36vh + var(--fh))}}
-[hidden]{display:none!important}
-#tv button{min-width:0;padding:4px 9px}
-#cartrow button,#netrow button{min-width:0;padding:4px 10px}
-#setsrow button{padding:3px 9px;font-size:11.5px}
-#setsrow button i{font-style:normal;color:var(--dim);margin-right:4px}
-#nick{font-size:12.5px;padding:4px 10px;border-radius:999px;width:9.5em;min-height:30px}
-#netinfo{font-size:11.5px;color:var(--dim)}
-#netrow .seg{gap:4px}
-#chat{position:fixed;right:14px;bottom:calc(var(--dh,var(--ph,0px)) + 14px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:min(330px,62vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
-#chatlog{max-height:min(34vh,260px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;pointer-events:auto;scrollbar-width:thin;font-size:12.5px;line-height:1.35}
-#chatlog div{background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:10px;padding:4px 9px;align-self:flex-end;max-width:100%;overflow-wrap:anywhere}
-#chatlog div b{color:var(--acc);font-weight:600;margin-right:5px}
-#chatlog div.sys{color:var(--dim);font-size:11.5px;background:rgba(0,0,0,.3)}
-#chatf{display:flex;gap:5px;pointer-events:auto}
-#chatin{flex:1;font-size:16px;padding:6px 11px;border-radius:999px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#chatf button{background:rgba(0,0,0,.55)}
-#fight{position:fixed;right:14px;top:38%;display:none;flex-direction:column;gap:12px}
-#fight button{width:58px;height:58px;border-radius:50%;font-size:16px;font-weight:700;background:rgba(0,0,0,.45);border-color:rgba(255,120,90,.6);touch-action:none}
-#fight button:active{background:rgba(255,120,90,.55)}
-@media (pointer:coarse){#fight{display:flex}}
-#standbtn{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font-size:17px;font-weight:700;padding:12px 26px;background:var(--acc);color:#04201a;border-color:var(--acc);box-shadow:0 4px 30px rgba(0,0,0,.6)}
-#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 #ytl{position:fixed;left:0;top:0;width:100%;height:calc(100% - var(--ph,0px));overflow:hidden;pointer-events:none}
 #ytl .yw{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#000;will-change:transform}
 #ytl iframe,#ytl .yw>div{position:absolute;border:0;pointer-events:none}
-#dbg{position:fixed;left:14px;bottom:calc(var(--dh,var(--ph,0px)) + 14px);max-height:calc(100dvh - var(--dh,var(--ph,0px)) - 28px);box-sizing:border-box;transition:bottom .36s cubic-bezier(.22,.9,.3,1);z-index:15;width:min(370px,calc(100vw - 28px));background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
-#dbg[hidden]{display:none}
-#dbg header{display:flex;justify-content:space-between;align-items:center}#dbg header b{font-size:14px}
-#dbg header button{background:none;border:0;color:var(--dim);font-size:18px;padding:0 4px;cursor:pointer}
-#dbglog{max-height:min(38vh,300px);min-height:0;flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin}
-#dbglog div{border-radius:10px;padding:6px 9px;line-height:1.38;white-space:pre-wrap;overflow-wrap:anywhere}
-#dbglog .me{align-self:flex-end;background:rgba(127,224,194,.14);max-width:88%}
-#dbglog .cl{align-self:flex-start;background:rgba(0,0,0,.45);max-width:94%}#dbglog .cl b{color:var(--acc)}
-#dbglog .wait{color:var(--dim);font-style:italic;background:none;padding:0 2px}
-#dbgin{width:100%;box-sizing:border-box;resize:vertical;min-height:58px;font:inherit;font-size:16px;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
-#dbg .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#dbg label{color:var(--dim);font-size:12px;display:flex;gap:5px;align-items:center}
-#dbg .acts a{color:var(--acc);font-size:12.5px}
-#pitend{position:fixed;inset:0;z-index:20;background:#000;display:grid;place-items:center;padding:24px;text-align:center}
-#pitend .pe{max-width:46ch;transition:opacity .5s}#pitend.dim .pe{opacity:0;pointer-events:none}
-#pitend h2{margin:0 0 8px;font-size:22px}#pitend p{margin:0 0 18px;color:var(--dim);font-size:14px}
-#pitend .row{justify-content:center;gap:10px}
-#pitend .go{font-size:15px;font-weight:700;padding:10px 20px;border-radius:999px;background:var(--acc);color:#04201a;text-decoration:none}
-#pitend .go:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-#pitend button{font-size:14px;padding:9px 16px}
-.tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;font-size:12px;line-height:1.25;white-space:nowrap;text-shadow:0 1px 5px #000,0 0 2px #000;will-change:transform}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;font-size:14px;line-height:1.25;white-space:nowrap;text-shadow:0 1px 5px #000,0 0 2px #000;will-change:transform}
 .tag b{display:block;font-weight:600}
-.tag span{display:block;max-width:220px;white-space:normal;background:rgba(0,0,0,.55);border-radius:10px;padding:3px 8px;margin-bottom:3px;text-shadow:none}
+.tag span{display:block;max-width:230px;white-space:normal;background:rgba(11,17,56,.82);border-radius:4px;padding:4px 9px;margin-bottom:4px;text-shadow:none}
 .tag span:empty{display:none}
-@media(max-width:600px){#nick{width:7.5em;font-size:16px}#chat{width:min(300px,70vw)}}
-#workshop{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px 22px}
-label.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;font-size:11.5px;color:var(--dim)}
-label.s b{color:var(--ink);font-weight:600}
-label.s input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
-.tog{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-select{font:inherit;font-size:16px;color:var(--ink);background:#0d1d1a;border:1px solid var(--line);border-radius:10px;padding:8px}
-.phys{margin-top:14px;display:grid;gap:8px;font-size:13px;color:var(--dim)}
-.phys strong{color:var(--ink)}
-.sw{display:flex;gap:4px}
-.sw div{flex:1;text-align:center;font-size:11px;color:var(--dim)}
-.sw i{display:block;height:26px;border-radius:5px;margin-bottom:3px;border:1px solid var(--line)}
-.note{font-size:11.5px;line-height:1.4;color:var(--dim);margin:5px 0 0;max-width:80ch}
-.note b{color:var(--warm);font-weight:600}
-#err{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center;background:#000;color:var(--ink)}
+
+/* ---- along the top: the name, which way the doors are, and four switches ---- */
+#hud{position:fixed;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;gap:16px;padding:14px 16px;pointer-events:none;z-index:4}
+#hud>*{pointer-events:auto}
+#brand{justify-self:start;background:none;border:0;padding:3px 2px;display:block;color:var(--ink);filter:drop-shadow(0 1px 5px rgba(5,8,30,.75))}
+#brand svg{height:26px;width:auto;display:block}
+#tools{justify-self:end;display:flex;gap:6px}
+#tools button{width:40px;height:40px;border:0;border-radius:6px;background:rgba(14,21,68,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center}
+#tools button:hover{background:rgba(32,44,120,.86)}
+#tools button.on{background:var(--mari);color:var(--on)}
+#tools svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#sndtool .mt,#sndtool.off .wv{display:none}#sndtool.off .mt{display:block}
+/* the compass: a strip that slides as you turn, with each door's solid where that door is */
+#compass{position:relative;width:min(380px,44vw);height:40px;overflow:hidden;border-radius:6px;background:rgba(14,21,68,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);-webkit-mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}
+#compass i{position:absolute;left:50%;top:0;height:100%;display:flex;align-items:center;gap:7px;font-style:normal;font-size:15px;font-weight:500;white-space:nowrap;will-change:transform}
+#compass i svg{width:18px;height:18px;flex:none}
+#compass i span{opacity:0;transition:opacity .18s}
+#compass i.front span{opacity:1}
+#compass::after{content:"";position:absolute;left:50%;bottom:0;margin-left:-5px;border:5px solid transparent;border-top-width:0;border-bottom-color:var(--mari)}
+#hint{position:fixed;top:66px;left:50%;transform:translateX(-50%);margin:0;max-width:min(520px,calc(100vw - 32px));padding:9px 16px;border-radius:6px;background:var(--ink);color:#141a45;font-weight:500;text-align:center;z-index:6}
+#hint:empty{display:none}
+body.fs #brand,body.fs #compass{opacity:0;transition:opacity .3s}
+body.fs #tools{opacity:.35;transition:opacity .2s}body.fs #tools:hover{opacity:1}
+
+/* ---- on the way in ---- */
+#door{position:fixed;inset:0;z-index:30;background:linear-gradient(180deg,#1f30a0 0,#16226f 100%);transition:opacity .7s;overflow:hidden;display:grid;grid-template-rows:57% 1fr;justify-items:center}
+#door.gone{opacity:0;pointer-events:none}
+/* the same thing twice: once standing, once in the floor */
+#door .half{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:clamp(20px,3.4vh,34px);width:100%;padding-bottom:12px}
+#door .floor{position:relative;background:linear-gradient(180deg,#0c1344,#080c2b);width:100%;overflow:hidden}
+#door .floor .half{position:absolute;left:0;top:0;height:57vh;transform:scaleY(-1);transform-origin:50% 50%;opacity:.26;-webkit-mask-image:linear-gradient(0deg,#000,transparent 62%);mask-image:linear-gradient(0deg,#000,transparent 62%)}
+#door .hang{display:flex;gap:clamp(18px,5vw,46px);align-items:flex-end}
+#door .hang svg{width:clamp(40px,9vw,74px);height:auto;overflow:visible;transform-origin:50% -300px;animation:sway 4.6s ease-in-out infinite alternate}
+#door .hang svg:nth-child(2){animation-duration:5.4s;animation-delay:-2s}#door .hang svg:nth-child(3){animation-duration:5s;animation-delay:-3.1s}#door .hang svg:nth-child(4){animation-duration:5.9s;animation-delay:-1.2s}
+@keyframes sway{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+#door .mark{width:min(420px,74vw);height:auto;color:var(--ink)}
+#door p{position:absolute;left:0;right:0;bottom:max(9vh,60px);margin:0;text-align:center;color:var(--mute);font-size:17px}
+/* ---- how to get about: shown when you arrive, and from the question mark ---- */
+#ways{position:fixed;left:50%;bottom:calc(var(--dh,var(--ph)) + 22px);transform:translateX(-50%);z-index:5;display:flex;align-items:stretch;gap:0;background:rgba(14,21,68,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:8px;max-width:calc(100vw - 24px);transition:opacity .4s,bottom .36s cubic-bezier(.22,.9,.3,1)}
+#ways.away{opacity:0;pointer-events:none}
+#ways div{display:grid;justify-items:center;align-content:center;gap:7px;padding:13px 20px;text-align:center;line-height:1.2}
+#ways div+div{border-left:1px solid rgba(180,188,236,.2)}
+#ways svg{height:30px;width:auto;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#ways svg .f{fill:var(--mari);stroke:none}#ways svg text{fill:var(--ink);stroke:none;font-size:11px;font-weight:600;text-anchor:middle}
+#ways span{font-size:14px;color:var(--mute)}
+@media (pointer:coarse){#ways .keys{display:none}}@media (pointer:fine){#ways .touch{display:none}}
+
+/* ---- on a touch screen ---- */
+#joy{position:fixed;left:18px;bottom:calc(var(--dh,var(--ph,34px)) + 18px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:112px;height:112px;border-radius:50%;background:radial-gradient(circle,rgba(14,21,68,.28) 40%,rgba(14,21,68,.66));box-shadow:inset 0 0 0 1.5px rgba(217,221,226,.35);display:none;touch-action:none;z-index:4}
+#knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#cfd4da 38%,#878e98 100%);box-shadow:0 4px 12px rgba(0,0,0,.5)}
+#fight{position:fixed;right:16px;top:40%;display:none;flex-direction:column;gap:12px;z-index:4}
+#fight button{width:62px;height:62px;border:0;border-radius:50%;background:var(--red);box-shadow:0 4px 14px rgba(5,8,30,.45);display:grid;place-items:center;touch-action:none}
+#fight button:active{transform:scale(.92)}
+#fight svg{width:34px;height:34px;fill:#fff}
+@media (pointer:coarse){#joy{display:block}#fight{display:flex}}
+#standbtn{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font-size:19px;font-weight:600;padding:13px 28px;border:0;border-radius:8px;background:var(--mari);color:var(--on);box-shadow:0 6px 34px rgba(5,8,30,.6);z-index:6}
+
+/* ---- the cabinet: a walnut drawer under the picture. Only its front shows until it is pulled out ---- */
+#panel{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;flex-direction:column;max-height:calc(min(58vh,470px) + var(--fh));transform:translateY(calc(100% - var(--ph)));transition:transform .36s cubic-bezier(.22,.9,.3,1);will-change:transform}
+#panel.deep{max-height:calc(76vh + var(--fh))}
+#panel.open{transform:none}
+body.pulling #panel,body.pulling #chat,body.pulling #joy,body.pulling #ways{transition:none}
+@keyframes peek{0%,100%{transform:translateY(calc(100% - var(--ph)))}45%{transform:translateY(calc(100% - var(--ph) - 22px))}}
+#panel.peek{animation:peek .9s cubic-bezier(.3,.7,.3,1) 2.4s 1}
+#pull{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:14px;width:100%;height:var(--ph);min-height:0;padding:0 18px env(safe-area-inset-bottom,0px);border:0;border-top:1px solid #b07a4e;cursor:ns-resize;touch-action:none;-webkit-user-select:none;user-select:none;color:#fbeed6;font-size:16px;font-weight:500;text-shadow:0 -1px 0 rgba(0,0,0,.55);outline-offset:-4px;
+	  background:linear-gradient(180deg,rgba(255,226,190,.16),rgba(255,226,190,0) 28%,rgba(0,0,0,.3)),
+	    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='40'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.35' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.13  0 0 0 0 0.05  0 0 0 0 0.02  0.9 0.6 0 0 -0.55'/%3E%3C/filter%3E%3Crect width='600' height='40' filter='url(%23g)'/%3E%3C/svg%3E") 0 0/600px 100% repeat-x,
+	    linear-gradient(90deg,#5b3620,#70442a 22%,#5a341e 48%,#734730 74%,#57321c);
+	  box-shadow:inset 0 1px 0 rgba(255,225,190,.2),inset 0 -1px 0 rgba(0,0,0,.55),0 -8px 26px rgba(5,8,30,.5)}
+#panel.open #pull{height:var(--fh);padding-bottom:0}
+#pull .lbl{justify-self:start;display:flex;align-items:center;gap:9px;white-space:nowrap}
+#pull .lbl::after{content:"";border:5px solid transparent;border-bottom-color:currentColor;border-top-width:0;opacity:.85;transition:transform .3s}
+#panel.open #pull .lbl::after{transform:rotate(180deg)}
+#pull .grip{width:112px;height:13px;border-radius:7px;background:linear-gradient(180deg,#f5f7f8,#bcc2c8 38%,#727982 54%,#b2b9c0);box-shadow:0 1px 0 rgba(255,235,210,.22),0 2px 5px rgba(0,0,0,.65),inset 0 -1px 1px rgba(0,0,0,.35)}
+#pull:hover .grip,#pull:focus-visible .grip{background:linear-gradient(180deg,#fff,#d3d8dd 38%,#8a919b 54%,#cad0d6)}
+#pull #pullinfo{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#ecd9bb}
+#tray{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border:solid #4b2c19;border-width:0 9px;background:linear-gradient(180deg,rgba(5,8,30,.75),rgba(5,8,30,0) 18px),var(--lining);box-shadow:inset 1px 0 0 rgba(0,0,0,.6),inset -1px 0 0 rgba(0,0,0,.6);padding-bottom:env(safe-area-inset-bottom)}
+#main{display:grid;grid-template-columns:minmax(300px,1.18fr) minmax(280px,1.12fr) minmax(240px,.92fr) minmax(200px,.78fr)}
+/* the partitions between compartments are walnut too */
+.bay{padding:15px 20px 18px;display:flex;flex-direction:column;gap:11px;border-left:7px solid #4b2c19;box-shadow:inset 7px 0 9px -7px rgba(5,8,30,.75),inset -7px 0 9px -7px rgba(5,8,30,.5)}
+.bay:first-child{border-left:0}
+.bay h2{margin:0;font-size:19px;font-weight:600;line-height:1.15;display:flex;align-items:baseline;gap:9px}
+.bay h2 b{font-weight:600;color:var(--mari)}
+.bay h3,#workshop h3{margin:3px 0 -4px;font-size:15px;font-weight:500;color:var(--mute)}
+.keysrow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+/* switches: flat keys, marigold when they are down */
+.k{border:0;border-radius:5px;background:rgba(255,255,255,.10);padding:7px 12px;min-height:36px;line-height:1.15;font-weight:450;text-align:center}
+.k:hover{background:rgba(255,255,255,.18)}
+.k.on{background:var(--mari);color:var(--on);font-weight:550}
+.k.go{background:var(--ink);color:#141a45;font-weight:550}.k.go:hover{background:#fff}
+.k.go.on{background:var(--mari);color:var(--on)}
+.note{margin:0;font-size:14.5px;line-height:1.42;color:var(--mute);max-width:62ch}
+.note b{color:var(--ink);font-weight:550}
+#nick{width:100%;font-size:16px;padding:8px 11px;border:0;border-radius:5px;background:rgba(5,8,30,.42);min-height:38px}
+#nick::placeholder,#chatin::placeholder,#dbgin::placeholder{color:#8e98d6}
+/* the floor plan */
+#plan{display:block;width:100%;max-height:290px;touch-action:manipulation}
+#plan .pl{cursor:pointer;outline:none}
+#plan .pl .rm{transition:fill-opacity .15s,stroke-opacity .15s;fill-opacity:.17;stroke-width:.35;stroke-opacity:.85}
+#plan .pl:hover .rm{fill-opacity:.36}
+#plan .pl.here .rm{fill-opacity:.44;stroke-width:.7;stroke-opacity:1}
+#plan .pl:focus-visible .rm{stroke:var(--mari);stroke-width:1}
+#plan text{fill:var(--ink);font-size:3.5px;font-weight:500;text-anchor:middle;pointer-events:none}
+#plan .me{fill:var(--mari)}#plan .see{fill:var(--mari);fill-opacity:.5}#plan .who{fill:#fff}#plan .bot{fill:var(--red)}
+/* the cart */
+#cart{display:grid;grid-template-columns:minmax(128px,168px) 1fr;gap:6px 18px;align-items:end}
+#cartpic{width:100%;height:auto;display:block;overflow:visible}
+#cartpic .set{cursor:pointer;outline:none}
+#cartpic .set:hover .case{filter:brightness(1.18)}
+#cartpic .set:focus-visible .case{stroke:var(--mari);stroke-width:.022}
+.side{display:flex;flex-direction:column;gap:10px;align-self:stretch;justify-content:flex-end}
+/* sound */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:rgba(5,8,30,.55)}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:rgba(5,8,30,.55)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8.5px;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#cfd4da 42%,#878e98);box-shadow:0 2px 5px rgba(5,8,30,.6)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#cfd4da 42%,#878e98);box-shadow:0 2px 5px rgba(5,8,30,.6)}
+.vol{display:block;color:var(--mute)}
+#wsrow{display:flex;justify-content:flex-end;margin-top:auto;padding-top:6px}
+/* ---- the workshop: everything else, below the compartments ---- */
+#workshop{border-top:7px solid #4b2c19;background:var(--deep);padding:18px 20px 22px;box-shadow:inset 0 9px 12px -8px rgba(5,8,30,.8)}
+#workshop h2{margin:0 0 4px;font-size:19px;font-weight:600}
+.benches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:20px 34px;margin-top:14px}
+.bench{display:flex;flex-direction:column;gap:9px}
+#workshop .bench h3{margin:0;font-size:17px;font-weight:550;color:var(--ink)}
+#workshop header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+label.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;color:var(--mute);font-size:14.5px}
+label.s b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+label.s input{grid-column:1/-1}
+select{width:100%;font-size:16px;border:0;border-radius:5px;background:rgba(255,255,255,.10);padding:8px 10px;min-height:38px}
+select option{color:#141a45;background:#fff}
+.phys{display:grid;gap:10px;font-size:14.5px;line-height:1.45;color:var(--mute)}.phys strong{color:var(--ink);font-weight:500}
+.sw{display:flex;gap:3px}.sw div{flex:1;text-align:center;font-size:13px;color:var(--mute)}.sw i{display:block;height:26px;margin-bottom:3px}
+
+/* ---- talking ---- */
+#chat{position:fixed;right:16px;bottom:calc(var(--dh,var(--ph,0px)) + 16px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);width:min(340px,64vw);display:flex;flex-direction:column;gap:7px;pointer-events:none;z-index:5}
+#chatlog{max-height:min(34vh,270px);overflow-y:auto;display:flex;flex-direction:column;gap:4px;pointer-events:auto;scrollbar-width:thin;line-height:1.32}
+#chatlog div{background:rgba(14,21,68,.80);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:5px;padding:5px 11px;align-self:flex-end;max-width:100%;overflow-wrap:anywhere}
+#chatlog div b{color:var(--mari);font-weight:550;margin-right:6px}
+#chatlog div.sys{color:var(--mute);background:rgba(14,21,68,.56)}
+#chatf{display:flex;gap:5px;pointer-events:auto}
+#chatin{flex:1;font-size:16px;padding:8px 12px;border:0;border-radius:5px;background:rgba(14,21,68,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#chatf button,#dbg .k{background:var(--ink);color:#141a45;font-weight:550}
+#dbg{position:fixed;left:16px;bottom:calc(var(--dh,var(--ph,0px)) + 16px);max-height:calc(100dvh - var(--dh,var(--ph,0px)) - 32px);transition:bottom .36s cubic-bezier(.22,.9,.3,1);z-index:15;width:min(380px,calc(100vw - 32px));background:rgba(17,26,80,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:8px;padding:13px 15px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(5,8,30,.5)}
+#dbg header{display:flex;justify-content:space-between;align-items:center}#dbg header b{font-size:18px;font-weight:600}
+#dbg header button{background:none;border:0;color:var(--mute);font-size:24px;line-height:1;padding:0 4px}
+#dbglog{max-height:min(38vh,300px);min-height:0;flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin}
+#dbglog div{border-radius:5px;padding:7px 10px;line-height:1.38;white-space:pre-wrap;overflow-wrap:anywhere}
+#dbglog .me{align-self:flex-end;background:rgba(255,197,46,.2);max-width:88%}
+#dbglog .cl{align-self:flex-start;background:rgba(5,8,30,.45);max-width:94%}#dbglog .cl b{color:var(--mari);font-weight:550}
+#dbglog .wait{color:var(--mute);background:none;padding:0 2px}
+#dbgin{width:100%;resize:vertical;min-height:64px;font-size:16px;background:rgba(5,8,30,.42);border:0;border-radius:5px;padding:9px 11px}
+#dbg .acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#dbg label{color:var(--mute);display:flex;gap:6px;align-items:center}#dbg input{accent-color:var(--mari)}
+#dbg a{color:var(--mari)}
+/* ---- the bottom of the pit ---- */
+#pitend{position:fixed;inset:0;z-index:20;background:#070a22;display:grid;place-items:center;padding:24px;text-align:center}
+#pitend .pe{max-width:46ch;transition:opacity .5s}#pitend.dim .pe{opacity:0;pointer-events:none}
+#pitend svg{width:92px;height:92px;animation:turn 9s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+#pitend h2{margin:16px 0 8px;font-size:30px;font-weight:600;line-height:1.1}#pitend p{margin:0 0 22px;color:var(--mute);font-size:17px}
+#pitend .keysrow{justify-content:center;gap:10px}
+#pitend .go{font-size:17px;font-weight:600;padding:12px 22px;border-radius:6px;background:#ff7a2e;color:#250d00;text-decoration:none}
+#pitend button{font-size:17px;padding:12px 18px}
+#iris{position:fixed;inset:0;background:var(--night);opacity:0;pointer-events:none;transition:opacity .16s;z-index:3}
+body.iris #iris,body.building #iris{opacity:1}
+#err{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center;background:var(--night);z-index:40;font-size:18px}
+
+@media(max-width:1080px){#main{grid-template-columns:1fr 1fr}.bay:nth-child(3){border-left:0}.bay:nth-child(n+3){border-top:7px solid #4b2c19}#panel{max-height:calc(62vh + var(--fh))}}
+@media(max-width:680px){#main{grid-template-columns:1fr}.bay{border-left:0;padding:14px 16px 16px}.bay+.bay{border-top:7px solid #4b2c19}#tray{border-width:0 6px}#pull{padding-left:14px;padding-right:14px}#pull .grip{width:58px}#pull{font-size:15px;gap:8px}body.drawer #joy,body.drawer #fight{display:none}#ways{bottom:calc(var(--dh,var(--ph)) + 150px)}
+  #hud{grid-template-columns:1fr auto;gap:10px 8px;padding:10px 10px}#brand svg{height:22px}#compass{grid-column:1/-1;grid-row:2;width:min(300px,86vw);height:34px;justify-self:center}#hint{top:104px}#tools button{width:38px;height:38px}
+  #ways div{padding:11px 13px}#ways span{font-size:13px}#chat{width:min(300px,70vw)}#cart{grid-template-columns:132px 1fr}}
+@media(max-height:520px){#panel{max-height:calc(80vh + var(--fh))}#ways svg{height:22px}#door .hang svg{width:44px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<canvas id="c"></canvas>
+<div id="ytl" aria-hidden="true"></div>
 <div id="tags"></div>
-<div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button>Send</button></form></div>
-<div id="fight"><button id="punchl" aria-label="Punch with the left arm">L</button><button id="punchr" aria-label="Punch with the right arm">R</button></div>
+<div id="iris"></div>
+<header id="hud">
+  <button id="brand" aria-label="Funhaus. Show how to get about"><svg viewBox="0 0 446 92" fill="currentColor" role="img" aria-label="Funhaus"><path fill-rule="evenodd" transform="translate(0 0)" d="M12 92V30A30 30 0 0 1 42 0H46V20H42A10 10 0 0 0 32 30V32H46V49H32V92Z M0 32H12V49H0Z"/><path fill-rule="evenodd" transform="translate(55 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(124 0)" d="M0 92V62A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(193 0)" d="M0 92V0H20V33.6A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(262 0)" d="M30 32H60V92H30A30 30 0 0 1 30 32Z M30 52A10 10 0 1 0 30 72A10 10 0 1 0 30 52Z"/><path fill-rule="evenodd" transform="translate(331 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(400 0)" d="M46 32H20A20 20 0 0 0 20 72H27A0 0 0 0 1 27 72H0V92H26A20 20 0 0 0 26 52H46Z"/></svg></button>
+  <div id="compass" aria-hidden="true"></div>
+  <div id="tools">
+    <button id="dbgtool" title="Tell Claude something's off" aria-label="Tell Claude something's off" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-9l-4.5 4v-4H4zM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg></button>
+    <button id="sndtool" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wv" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.4a8 8 0 0 1 0 11.2"/><path class="mt" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></button>
+    <button id="vrbtn" title="Look round in a VR headset" aria-label="VR"><svg viewBox="0 0 24 24"><path d="M3.5 8h17v9.5h-5.2L12 14.6 8.7 17.5H3.5zM7.6 11.6h.01M16.4 11.6h.01"/></svg></button>
+    <button id="fsbtn" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
+</header>
+<p id="hint" role="status"></p>
+<div id="chat" hidden><div id="chatlog" aria-live="polite"></div><form id="chatf" autocomplete="off"><input id="chatin" maxlength="400" placeholder="Say something" aria-label="Chat message" enterkeyhint="send"><button class="k">Send</button></form></div>
+<div id="fight"><button id="punchl" aria-label="Punch with the left arm"><svg viewBox="0 0 24 24"><path d="M7 16.5V20h9v-3.2c2.2-1 3.5-3 3.5-5.8 0-4-2.6-7-6.6-7-2.7 0-4.6 1.2-5.6 3.2C5.200 7 3.600 8.400 3.600 10.600c0 2 1.300 3.400 3.400 5.900z"/></svg></button><button id="punchr" aria-label="Punch with the right arm"><svg viewBox="0 0 24 24" style="transform:scaleX(-1)"><path d="M7 16.5V20h9v-3.2c2.2-1 3.5-3 3.5-5.8 0-4-2.6-7-6.6-7-2.7 0-4.6 1.2-5.6 3.2C5.200 7 3.600 8.400 3.600 10.600c0 2 1.300 3.400 3.400 5.900z"/></svg></button></div>
 <button id="standbtn" hidden>Stand up</button>
+<div id="ways">
+  <div class="keys"><svg viewBox="0 0 54 30"><path d="M8 15h38M14 9l-6 6 6 6M40 9l6 6-6 6"/><circle class="f" cx="27" cy="15" r="4.5"/></svg><span>Drag to look</span></div>
+  <div class="keys"><svg viewBox="0 0 48 30"><rect x="17.500" y="1" width="13" height="13" rx="2"/><rect x="2" y="16" width="13" height="13" rx="2"/><rect x="17.500" y="16" width="13" height="13" rx="2"/><rect x="33" y="16" width="13" height="13" rx="2"/><text x="24" y="11.500">W</text><text x="8.500" y="26.500">A</text><text x="24" y="26.500">S</text><text x="39.500" y="26.500">D</text></svg><span>Roll about</span></div>
+  <div class="keys"><svg viewBox="0 0 40 30"><rect x="3" y="8" width="14" height="14" rx="2"/><rect x="23" y="8" width="14" height="14" rx="2"/><text x="10" y="19">Q</text><text x="30" y="19">E</text></svg><span>Punch</span></div>
+  <div class="keys"><svg viewBox="0 0 40 30"><path d="M9 28V3h22v25"/><rect class="f" x="16" y="12" width="8" height="8"/></svg><span>Doors open as you<br>come up to them</span></div>
+  <div class="touch"><svg viewBox="0 0 54 30"><path d="M8 15h38M14 9l-6 6 6 6M40 9l6 6-6 6"/><circle class="f" cx="27" cy="15" r="4.500"/></svg><span>Drag to look</span></div>
+  <div class="touch"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13"/><circle class="f" cx="18" cy="12" r="5"/></svg><span>Stick to roll</span></div>
+  <div class="touch"><svg viewBox="0 0 40 30"><path d="M9 28V3h22v25"/><rect class="f" x="16" y="12" width="8" height="8"/></svg><span>Doors open as<br>you roll up</span></div>
+</div>
 <section id="dbg" role="dialog" aria-labelledby="dbgh" hidden>
 <header><b id="dbgh">Tell Claude</b><button id="dbgx" aria-label="Close">&times;</button></header>
 <div id="dbglog" aria-live="polite"></div>
 <form id="dbgf" autocomplete="off"><textarea id="dbgin" maxlength="2000" placeholder="What's off? Claude sees your view, your settings and any errors, and fixes the page."></textarea>
-<div class="acts"><button id="dbgsend" type="submit">Send</button><label><input type="checkbox" id="dbgpic" checked> Picture of the view</label><a id="dbggh" target="_blank" rel="noopener" hidden>Open on GitHub</a><a id="dbgfix" target="_blank" rel="noopener" hidden>Look over the fix and merge it</a><button id="dbgreload" type="button" hidden>Reload for the fix</button></div></form>
+<div class="acts"><button id="dbgsend" class="k" type="submit">Send</button><label><input type="checkbox" id="dbgpic" checked> Picture of the view</label><a id="dbggh" target="_blank" rel="noopener" hidden>Open on GitHub</a><a id="dbgfix" target="_blank" rel="noopener" hidden>Look over the fix and merge it</a><button id="dbgreload" class="k" type="button" hidden>Reload for the fix</button></div></form>
 </section>
-<div id="pitend" role="dialog" aria-modal="true" aria-labelledby="pitendh" hidden><div class="pe"><h2 id="pitendh">The bottom of the pit</h2><p>The pit empties into the Shred Hole. Your cart goes down the tube to the fan, and what comes out is sent on to World Builder or the Garden of Delight.</p><div class="row"><a id="pitgo" class="go" href="https://linglab.org/tunnel/">Go down the Shred Hole</a><button id="pitback">Climb back up</button></div></div></div>
+<div id="pitend" role="dialog" aria-modal="true" aria-labelledby="pitendh" hidden><div class="pe"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#ff7a2e"/><g fill="#070a22"><circle r="9"/><path id="bl" d="M0 -6C10 -16 14 -34 6 -47A47.500 47.500 0 0 0 -13 -45.600C-6 -32 -4 -18 -6 -5z"/><use href="#bl" transform="rotate(72)"/><use href="#bl" transform="rotate(144)"/><use href="#bl" transform="rotate(216)"/><use href="#bl" transform="rotate(288)"/></g></svg><h2 id="pitendh">The bottom of the pit</h2><p>The pit empties into the Shred Hole. Your cart goes down the tube to the fan, and what comes out is sent on to World Builder or the Garden of Delight.</p><div class="keysrow"><a id="pitgo" class="go" href="https://linglab.org/tunnel/">Go down the Shred Hole</a><button id="pitback" class="k">Climb back up</button></div></div></div>
 <div id="joy"><div id="knob"></div></div>
-<section id="panel" aria-label="Settings">
-<button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl">Settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span></button>
+
+<section id="panel" aria-label="Map and settings">
+<button id="pull" aria-expanded="false" aria-controls="tray"><span class="lbl">Map and settings</span><i class="grip" aria-hidden="true"></i><span id="pullinfo"></span></button>
 <div id="tray" inert>
-  <div class="row seg" id="room"><span>Room</span><button data-room="oct">Octagon</button><button data-room="ball">Mirror ball</button><button data-room="screens">Screen room</button></div>
-  <div class="row seg" id="netrow"><span>Online</span><button id="netbtn">Go online</button><input id="nick" maxlength="32" placeholder="Your name" aria-label="Your name"><button id="invbtn" hidden>Copy invite link</button><button id="talkbtn" hidden>Talk</button><span id="netinfo"></span></div>
-  <div class="row seg" id="botrow"><span>Bot</span><button id="botbtn">Bring in Rerun, a sparring bot</button><button id="speakbtn" hidden>Speak to it</button><span id="botinfo" style="font-size:11.5px;color:var(--dim)"></span></div>
-  <div class="row seg" id="wallsrow" hidden><span>Walls</span><button data-w="crt">CRT stacks</button><button data-w="panel">Flat panels</button></div>
-  <div class="row seg" id="yourow"><span>You</span><button data-av="stack">TV stack</button><button data-av="pillar">Mirror pillar</button><span style="margin-left:10px">View</span><button data-view="eye">Eyes</button><button data-view="orbit">Orbit</button></div>
-  <div class="row seg" id="cartrow"><span>Cart</span><span style="margin:0 2px 0 4px">Sets</span></div>
-  <div class="row" id="setsrow" hidden></div>
-  <div class="row" id="presets"></div>
-  <div class="row">
-    <button id="face">Face a mirror</button>
-    <div class="seg" id="sides"><span>Sides</span></div>
-    <button id="ws" aria-expanded="false">Workshop</button>
+ <div id="main">
+  <section class="bay" aria-labelledby="h1"><h2 id="h1"><b>1</b>Where to</h2>
+    <svg id="plan" role="group" aria-label="Floor plan. Choose a place to go there"></svg>
+    <p class="note" id="placenote"></p>
+    <div class="keysrow" id="wallsrow" hidden><button class="k" data-w="crt">Stacks of old sets</button><button class="k" data-w="panel">Flat panels</button></div></section>
+  <section class="bay" aria-labelledby="h2"><h2 id="h2"><b>2</b>Your cart</h2>
+    <div id="cart"><div><svg id="cartpic" viewBox="-0.62 -2 1.24 2.04" role="group" aria-label="Your sets. Choose one to swap it"></svg></div>
+     <div class="side">
+      <div id="setsrow"><h3 id="setname">Tap a set to swap it</h3><div class="keysrow" style="margin-top:9px"><button class="k" id="setless" aria-label="One set fewer">&minus;</button><span id="setn" style="min-width:4.2em;text-align:center"></span><button class="k" id="setmore" aria-label="One set more">+</button></div></div>
+      <div class="keysrow" id="yourow"><button class="k" data-av="stack">Cart of sets</button><button class="k" data-av="pillar">Mirror pillar</button></div>
+      <div class="keysrow" id="viewrow"><button class="k" data-view="eye">Through your eyes</button><button class="k" data-view="orbit">From behind</button></div>
+     </div></div>
+    <h3>What the screens show</h3>
+    <div class="keysrow" id="tv"></div>
+    <p class="note" id="feednote" hidden></p></section>
+  <section class="bay" aria-labelledby="h3"><h2 id="h3"><b>3</b>Company</h2>
+    <h3>Up to eight people can share a room</h3>
+    <input id="nick" maxlength="32" placeholder="Your name" aria-label="Your name">
+    <div class="keysrow" id="netrow"><button id="netbtn" class="k go">Go online</button><button id="invbtn" class="k" hidden>Copy invite link</button><button id="talkbtn" class="k" hidden>Talk</button></div>
+    <p class="note" id="netinfo"></p>
+    <h3>Rerun, a sparring robot who talks back</h3>
+    <div class="keysrow" id="botrow"><button id="botbtn" class="k">Bring in Rerun</button><button id="speakbtn" class="k" hidden>Speak to it</button></div>
+    <p class="note" id="botinfo"></p></section>
+  <section class="bay" aria-labelledby="h4"><h2 id="h4"><b>4</b>Sound</h2>
+    <div class="keysrow" id="snd"><button id="sndbtn" class="k">Turn sound on</button><button id="selfbtn" class="k" aria-pressed="false" hidden>Hear myself</button></div>
+    <label class="vol" id="volw">Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label>
+    <p class="note" id="rtq"></p>
+    <div id="wsrow"><button id="ws" class="k" aria-expanded="false">Open the workshop</button></div></section>
+ </div>
+ <div id="workshop" hidden>
+  <header><div><h2>The workshop</h2><p class="note">Every other control in the building. Nothing here needs touching to have a good time.</p></div><button class="k" id="wsx">Close the workshop</button></header>
+  <div class="benches">
+   <div class="bench"><h3>The glass</h3><div class="keysrow" id="presets"></div><div id="sl_glass" class="bench"></div></div>
+   <div class="bench"><h3>The octagon</h3><div class="keysrow" id="sides"></div><p class="note" id="sidenote"></p><div class="keysrow"><button class="k" id="t_mf">Mirror floor</button><button class="k" id="t_mc">Mirror ceiling</button><button class="k" id="t_gloss">Glossy floors</button><button class="k" id="face">Face a mirror</button></div><div id="sl_oct" class="bench"></div>
+     <select id="center" aria-label="In the middle"><option value="0">Nothing in the middle</option><option value="1">A red ceramic ball in the middle</option><option value="2">A chrome ball in the middle</option></select></div>
+   <div class="bench"><h3>The mirror ball</h3><div id="sl_ball" class="bench"></div></div>
+   <div class="bench"><h3>The picture</h3><div class="keysrow"><button class="k" id="t_auto">Match this machine's speed</button><button class="k" id="t_you">Show me</button></div><div id="sl_pic" class="bench"></div><p class="note" id="spp"></p>
+     <div class="keysrow" id="dbgrow" hidden><button id="dbgopen" class="k">Tell Claude something's off</button></div></div>
+   <div class="bench phys"><h3>How the glass works</h3><div id="rline"></div><div class="sw" id="sw"></div><div>Each mirror is soda-lime glass (n = 1.52) over silver: some light bounces off the front face, the rest goes through the glass, off the silver and back, losing a little on the way, and some of that goes round again. Slanted views go through more glass, so they come out darker and greener. No panel is quite flat, and each reflection doubles the error, so deep images drift.</div></div>
+   <div class="bench phys"><h3>How the room sounds</h3><div id="acou">Turn the sound on to work out the room's acoustics.</div></div>
   </div>
-  <div class="row seg" id="tv"><span>Screens</span></div>
-  <div class="row seg" id="dbgrow" hidden><span>Debug</span><button id="dbgopen">Tell Claude something's off</button></div>
-  <div class="row seg" id="snd"><span>Sound</span><button id="sndbtn">Turn on</button><label class="vol" id="volw" hidden>Volume <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label><button id="selfbtn" aria-pressed="false" hidden>Hear myself</button><span id="rtq" class="rtq"></span></div>
-  <p class="note" id="feednote" hidden></p>
-  <input type="file" id="file" accept="video/*,image/*" hidden>
-  <video id="vid" playsinline muted loop style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
-  <p class="note" id="sidenote"></p>
-  <div id="workshop" hidden>
-    <div class="grid" id="sliders"></div>
-    <div class="tog">
-      <button id="t_mf">Mirror floor</button>
-      <button id="t_gloss">Glossy parquet</button>
-      <button id="t_mc">Mirror ceiling</button>
-      <button id="t_you">Show the TV stack</button>
-      <select id="center" aria-label="Centerpiece"><option value="1">Red ceramic sphere</option><option value="2">Chrome sphere</option><option value="0">Empty room</option></select>
-    </div>
-    <div class="phys">
-      <div id="rline"></div>
-      <div class="sw" id="sw"></div>
-      <div id="acou">Turn on sound to compute the room's acoustics.</div>
-      <div>Each mirror is modeled as soda-lime glass (n = 1.52) over a silver backing: Fresnel reflection at the front face, absorption along the slanted path through the glass both ways, silver reflectance, and the series of internal bounces. Grazing views go through more glass, so they come out darker and greener. Flatness error tilts each panel's surface normal by a few milliradians. Each reflection doubles that tilt, so deep images drift and warp.</div>
-    </div>
-  </div>
+ </div>
 </div>
 </section>
+<input type="file" id="file" accept="video/*,image/*" hidden>
+<video id="vid" playsinline muted loop style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+<div id="door"><div class="half"><div class="hang" aria-hidden="true"><svg viewBox="0 0 80 120"><path d="M40-400V42" stroke="#aeb6cf" stroke-width="1.500"/><circle cx="40" cy="80" r="37" fill="#5aa8ff"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V46" stroke="#aeb6cf" stroke-width="1.500"/><path d="M40 44L76 58V98L40 114z" fill="#ff9f12"/><path d="M40 72L4 58V98L40 114z" fill="#ffb93a"/><path d="M40 44L76 58L40 72L4 58z" fill="#ffd071"/><path d="M40 72L76 58V98L40 114z" fill="#f08f05"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V42" stroke="#aeb6cf" stroke-width="1.500"/><path d="M40 40L77 110A37 7 0 0 1 3 110z" fill="#3fd06c"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V66" stroke="#aeb6cf" stroke-width="1.500"/><g fill="none" stroke-width="5.400"><path d="M4 104a36 36 0 0 1 72 0" stroke="#f0442e"/><path d="M9.400 104a30.600 30.600 0 0 1 61.200 0" stroke="#ff8a1f"/><path d="M14.800 104a25.200 25.200 0 0 1 50.400 0" stroke="#ffd23a"/><path d="M20.200 104a19.800 19.800 0 0 1 39.600 0" stroke="#2fbf6a"/><path d="M25.600 104a14.400 14.400 0 0 1 28.800 0" stroke="#3b7bff"/><path d="M31 104a9 9 0 0 1 18 0" stroke="#8a4dff"/></g></svg></div><svg class="mark" viewBox="0 0 446 92" fill="currentColor" role="img" aria-label="Funhaus"><path fill-rule="evenodd" transform="translate(0 0)" d="M12 92V30A30 30 0 0 1 42 0H46V20H42A10 10 0 0 0 32 30V32H46V49H32V92Z M0 32H12V49H0Z"/><path fill-rule="evenodd" transform="translate(55 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(124 0)" d="M0 92V62A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(193 0)" d="M0 92V0H20V33.6A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(262 0)" d="M30 32H60V92H30A30 30 0 0 1 30 32Z M30 52A10 10 0 1 0 30 72A10 10 0 1 0 30 52Z"/><path fill-rule="evenodd" transform="translate(331 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(400 0)" d="M46 32H20A20 20 0 0 0 20 72H27A0 0 0 0 1 27 72H0V92H26A20 20 0 0 0 26 52H46Z"/></svg></div><div class="floor"><div class="half" aria-hidden="true"><div class="hang" aria-hidden="true"><svg viewBox="0 0 80 120"><path d="M40-400V42" stroke="#aeb6cf" stroke-width="1.500"/><circle cx="40" cy="80" r="37" fill="#5aa8ff"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V46" stroke="#aeb6cf" stroke-width="1.500"/><path d="M40 44L76 58V98L40 114z" fill="#ff9f12"/><path d="M40 72L4 58V98L40 114z" fill="#ffb93a"/><path d="M40 44L76 58L40 72L4 58z" fill="#ffd071"/><path d="M40 72L76 58V98L40 114z" fill="#f08f05"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V42" stroke="#aeb6cf" stroke-width="1.500"/><path d="M40 40L77 110A37 7 0 0 1 3 110z" fill="#3fd06c"/></svg><svg viewBox="0 0 80 120"><path d="M40-400V66" stroke="#aeb6cf" stroke-width="1.500"/><g fill="none" stroke-width="5.400"><path d="M4 104a36 36 0 0 1 72 0" stroke="#f0442e"/><path d="M9.400 104a30.600 30.600 0 0 1 61.200 0" stroke="#ff8a1f"/><path d="M14.800 104a25.200 25.200 0 0 1 50.400 0" stroke="#ffd23a"/><path d="M20.200 104a19.800 19.800 0 0 1 39.600 0" stroke="#2fbf6a"/><path d="M25.600 104a14.400 14.400 0 0 1 28.800 0" stroke="#3b7bff"/><path d="M31 104a9 9 0 0 1 18 0" stroke="#8a4dff"/></g></svg></div><svg class="mark" viewBox="0 0 446 92" fill="currentColor"><path fill-rule="evenodd" transform="translate(0 0)" d="M12 92V30A30 30 0 0 1 42 0H46V20H42A10 10 0 0 0 32 30V32H46V49H32V92Z M0 32H12V49H0Z"/><path fill-rule="evenodd" transform="translate(55 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(124 0)" d="M0 92V62A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(193 0)" d="M0 92V0H20V33.6A30 30 0 0 1 60 62V92H40V62A10 10 0 0 0 20 62V92Z"/><path fill-rule="evenodd" transform="translate(262 0)" d="M30 32H60V92H30A30 30 0 0 1 30 32Z M30 52A10 10 0 1 0 30 72A10 10 0 1 0 30 52Z"/><path fill-rule="evenodd" transform="translate(331 0)" d="M0 32H20V62A10 10 0 0 0 40 62V32H60V62A30 30 0 0 1 0 62Z"/><path fill-rule="evenodd" transform="translate(400 0)" d="M46 32H20A20 20 0 0 0 20 72H27A0 0 0 0 1 27 72H0V92H26A20 20 0 0 0 26 52H46Z"/></svg></div><p>Polishing the mirrors</p></div></div>
 <div id="err"><p>This needs WebGL2. Try a current Safari, Chrome or Firefox.</p></div>
 
 <script>
@@ -233,7 +332,7 @@ const vec3 RM[4]=vec3[4](vec3(20.,10.,90.),vec3(22.,9.,9.),vec3(14.,7.,5.),vec3(
 const float PITD=150.;
 // the doors' lights
 const vec3 LC[4]=vec3[4](vec3(0.09,0.34,1.),vec3(1.,0.46,0.04),vec3(0.08,0.78,0.20),vec3(1.,0.42,0.50));
-const vec3 WARM=vec3(1.,0.80,0.56);
+const vec3 WARM=vec3(1.,0.80,0.56),LAMPL=vec3(1.,0.875,0.715);                // the globe's colour to look at, and what it throws
 const float GY=4.35,GR=0.40;                                   // the globe in the middle of the octagon
 
 float sat(float x){return clamp(x,0.,1.);}
@@ -538,7 +637,7 @@ float under(vec2 p){float k=1.;for(int a=0;a<8;a++){if(a>=uNAv)break;vec4 C=texe
 // ---------------- what the screens show ----------------
 vec3 feedCol(vec2 uv,float sa,float w){                        // w: the pixel's width as a fraction of the screen's
   if(gFM==-3){                                                 // no signal: snow, new every frame, and the slow bar of a set that has lost its sync
-    float q=h3(uv.x*170.,uv.y*128.,floor(uT*30.)+gSlot).x,k=sat(1.-w*120.);return vec3(mix(0.33,q*q*0.95,k)+0.08*smoothstep(0.85,1.,fract(uv.y*0.8-uT*0.35)));}
+    float q=h3(uv.x*170.,uv.y*128.,floor(uT*30.)+gSlot).x,k=sat(1.-w*120.);return vec3(mix(0.27,q*q*0.95,k)+0.08*smoothstep(0.85,1.,fract(uv.y*0.8-uT*0.35)));}
   if(gFM==-2){                                                 // a live feed's still: one 16:9 cell of the sheet (16 x 16), cropped to fill the screen
     vec2 q=uv-0.5;q.x=-q.x;const float A=16./9.;if(sa<A)q.x*=sa/A;else q.y*=A/sa;
     vec2 cell=vec2(mod(gSlot,16.),15.-floor(gSlot/16.));return textureLod(uThumbs,(cell+clamp(q+0.5,0.02,0.98))/16.,clamp(log2(max(w*128.,1.)),0.,4.)).rgb;}
@@ -559,7 +658,7 @@ vec3 screenEmit(vec2 suv,float sa,bool crt,bool round,float wm){
   if(crt){
     float nl=round?120.:150.,k=sat(1.6-w*sa*nl*2.2),sl=mix(0.8,0.6+0.4*pow(sin(uw.y*PI*nl),2.),k),tri=fract(uw.x*220.*sa)*3.;
     vec3 mask=mix(vec3(1.),tri<1.?vec3(1.6,0.7,0.7):tri<2.?vec3(0.7,1.6,0.7):vec3(0.7,0.7,1.6),sat(1.6-w*220.*2.2));
-    float vg=clamp(1.-0.85*pow(length(c2)*1.3,4.),0.,1.);return e*sl*vg*mask*2.5+0.004;}
+    float vg=clamp(1.-0.85*pow(length(c2)*1.3,4.),0.,1.);return e*sl*vg*mask*3.0+0.004;}
   vec2 px=fract(uw*vec2(480.*sa,480.));float g=mix(0.966,0.85+0.15*step(0.12,px.x)*step(0.12,px.y),sat(1.6-w*480.*2.));return e*1.9*g+0.003;}
 // the VCR's vacuum-fluorescent clock: 12:00, blinking at nobody
 float seg7(vec2 p,int m){
@@ -679,9 +778,9 @@ vec3 light(vec3 p,vec3 n){
   if(rg==0){
     // the globe, from a random point on it each frame so its shadows are soft; then the four solids
     vec3 g=vec3(0.,uLamp.x,0.),q=g+sphDir(dith(1.))*uLamp.y*0.95,l=q-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;
-    if(nl>0.){float v=foot<0.05?vis(p+n*2e-3,l/d,d-uLamp.y):0.92;e+=WARM*24.*nl*v/(d2+0.3)*(n.y<-0.5?0.42:1.);}
+    if(nl>0.){float v=foot<0.05?vis(p+n*2e-3,l/d,d-uLamp.y):0.92;e+=LAMPL*23.*nl*v/(d2+0.3)*(n.y<-0.5?0.42:1.);}
     for(int k=0;k<4;k++){if(uDW[k]<0)continue;e+=LC[k]*7.*ball(p,n,doorLamp(k));}
-    e+=mix(vec3(0.30,0.21,0.13),vec3(0.30,0.30,0.42),0.5+0.5*n.y);
+    e+=mix(vec3(0.28,0.21,0.15),vec3(0.29,0.31,0.42),0.5+0.5*n.y);
     if(n.y>0.5&&p.y<0.2)e*=under(p.xz);return e;}
   vec3 l=loc(p),m=locD(n);
   if((rg&1)==1){
@@ -695,7 +794,7 @@ vec3 light(vec3 p,vec3 n){
   if(rg==4){
     // the sets' own light, worked out by the page as a map of the floor, and daylight down through the crown of the dome
     vec3 s=texture(uGlow,vec2(l.x/22.,l.z/18.+0.5)).rgb;float r=length(vec2(l.x-11.,l.z)),hi=smoothstep(9.,16.,l.y);
-    e=s*(0.62+0.38*m.y)*exp(-max(l.y-5.,0.)*0.16)+vec3(0.52,0.66,0.92)*(1.-smoothstep(3.5,10.,r))*0.62*(0.35+0.65*max(m.y,0.))+vec3(0.52,0.66,0.92)*0.35*hi;
+    e=s*(0.42+0.58*max(m.y,0.))*exp(-max(l.y-5.,0.)*0.20)+vec3(0.52,0.66,0.92)*(1.-smoothstep(3.5,10.,r))*0.62*(0.35+0.65*max(m.y,0.))+vec3(0.52,0.66,0.92)*0.35*hi;
     if(n.y>0.5&&l.y<0.2)e*=under(p.xz);return e;}
   if(rg==6){
     // the forest on the walls: low sun from the far end, green light all round, sky above
@@ -712,7 +811,7 @@ vec3 light(vec3 p,vec3 n){
     if(n.y>0.5&&l.y<0.05)e*=under(p.xz);return e;}
 #elif MODE==1
   // the mirror ball: a warm globe at the crown and the four solids hung round the middle
-  vec3 g=vec3(0.,uLamp.x,0.),l=g+sphDir(dith(1.))*uLamp.y*0.95-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;if(nl>0.)e+=WARM*20.*nl*vis(p+n*2e-3,l/d,d-uLamp.y)/(d2+0.3);
+  vec3 g=vec3(0.,uLamp.x,0.),l=g+sphDir(dith(1.))*uLamp.y*0.95-p;float d2=dot(l,l),d=sqrt(d2),nl=dot(n,l)/d;if(nl>0.)e+=LAMPL*20.*nl*vis(p+n*2e-3,l/d,d-uLamp.y)/(d2+0.3);
   for(int k=0;k<4;k++)e+=LC[k]*9.*ball(p,n,vec3(uDE[k].x,0.,uDE[k].y)*uInset+vec3(0.,uLamp.z,0.));
   e+=vec3(0.16,0.15,0.18);if(n.y>0.5&&p.y<0.2)e*=under(p.xz);
 #else
@@ -770,7 +869,7 @@ vec3 haze(vec3 d){
 #if MODE==0
   if(rg==0){vec3 f=uMF>0.5?vec3(0.24,0.18,0.26):OAK*1.05,c=uMC>0.5?vec3(0.24,0.18,0.26):ULT*1.5+vec3(0.02,0.015,0.02);return mix(f,c,smoothstep(-0.35,0.35,d.y))+vec3(0.10,0.075,0.075)*exp(-d.y*d.y*18.);}
   if((rg&1)==1)return mix(OAK*0.35,ULT*0.5,smoothstep(-0.3,0.3,d.y))+LC[gK]*0.07;
-  if(rg==2)return mix(vec3(0.03,0.09,0.30),vec3(0.62,0.74,0.92)*0.8,smoothstep(-0.25,0.15,d.y));
+  if(rg==2)return mix(vec3(0.008,0.020,0.10),vec3(0.30,0.48,0.86),smoothstep(-0.18,0.12,d.y));
   return vec3(0.2);
 #elif MODE==1
   return vec3(0.13,0.115,0.13);
@@ -818,7 +917,7 @@ void skinOct(vec3 p){
       veil(cov(ds-0.020,0.012,foot),fc*2.6);if(ds>0.&&ds<0.5)acc+=thr*fc*0.10*exp(-ds*9.);
       if(p.y<HH)veil(cov(au-op,0.004,foot),NICKEL*0.25);
       else if(ds<0.01){                                         // the plate: black enamel, lit letters
-        vec2 g=letters(k,vec2(u,p.y-HH-PL*0.5),0.38,foot);vec3 e=vec3(0.010,0.012,0.022)+fc*g.y*0.20;e=mix(e,fc*1.6,cov(p.y-HH-0.010,0.008,foot));veil(edge(ds,foot),mix(e,fc*2.1+vec3(0.28),g.x));}
+        vec2 g=letters(k,vec2(u,p.y-HH-PL*0.5),min(0.38,(2.*uHW-0.30)/uSW[k]),foot);vec3 e=vec3(0.010,0.012,0.022)+fc*g.y*0.20;e=mix(e,fc*1.6,cov(p.y-HH-0.010,0.008,foot));veil(edge(ds,foot),mix(e,fc*2.1+vec3(0.28),g.x));}
     }
     veil(edge(p.y-0.030,foot),NICKEL*0.55);veil(edge(uH-0.012-p.y,foot),vec3(0.05));
     veil(cov(hw-au,uFrame,foot),NICKEL);
@@ -873,7 +972,7 @@ void skinHall(vec3 p){
 
 // ---------------- the pit ----------------
 // A square shaft of mirror 20 m across, open to the sky, with rings of light going down it into the blue. Far below, the fan.
-vec3 pitAir(float y){return mix(vec3(0.010,0.030,0.16),vec3(0.50,0.66,0.92)*0.82,smoothstep(-34.,14.,y))+vec3(1.,0.30,0.05)*0.45*exp(-(y+PITD)/24.);}
+vec3 pitAir(float y){float u=smoothstep(-24.,20.,y);return mix(vec3(0.005,0.014,0.080),vec3(0.30,0.48,0.86),u*u)+vec3(1.,0.24,0.035)*0.60*exp(-(y+PITD)/22.);}
 void meetPit(){
   vec3 o=loc(ro),d=locD(rd),n;
   if(d.z>1e-7)tryT((10.-o.z)/d.z,1);else if(d.z<-1e-7)tryT((-10.-o.z)/d.z,2);
@@ -887,8 +986,8 @@ void skinPit(vec3 p){
     if(gW==3&&abs(l.z)<uHW&&l.y>=0.&&l.y<HH){surf(WAY,vec3(0.),vec3(0.),0.,0.);hTo=1;return;}
     vec3 m=gW==1?vec3(0.,0.,-1.):gW==2?vec3(0.,0.,1.):gW==3?vec3(1.,0.,0.):vec3(-1.,0.,0.),n=wrlD(m);float u=gW<=2?l.x-10.:l.z,cy=foot/max(sqrt(1.-rd.y*rd.y),0.05);
     if(gW==3){float ds=max(abs(l.z)-uHW,max(l.y-HH,-l.y));if(l.y>-0.3)veil(cov(ds-0.05,0.02,foot),LC[0]*2.4);}
-    if(l.y<-2.){float k=max(floor((-l.y-7.)/12.+0.5),0.),q=sat(k/11.);veil(cov(l.y+7.+12.*k,0.10,cy),mix(vec3(0.62,0.85,1.),vec3(0.10,0.28,1.),q)*mix(4.2,2.2,q));}
-    vec2 s=(fract(vec2(u,l.y)/vec2(4.,3.5)+0.5)-0.5)*vec2(4.,3.5);veil(max(cov(s.x,0.010,foot),cov(s.y,0.010,cy)),vec3(0.05,0.07,0.12));
+    if(l.y<-2.){float k=max(floor((-l.y-6.)/12.+0.5),0.),q=sat(k/12.);veil(cov(l.y+6.+12.*k,0.09,cy),mix(mix(vec3(0.66,0.88,1.)*4.6,vec3(0.12,0.30,1.)*3.4,smoothstep(0.,0.55,q)),vec3(1.,0.30,0.06)*3.2,smoothstep(0.6,1.,q)));}
+    else{vec2 s=(fract(vec2(u,l.y)/vec2(4.,3.5)+0.5)-0.5)*vec2(4.,3.5);veil(max(cov(s.x,0.006,foot),cov(s.y,0.006,cy))*0.7,vec3(0.06,0.09,0.16));}
     mirror(n,n,0.12);return;}
   if(gW==5){                                                    // the fan: seven blades turning against a furnace glow
     surf(LAMP,vec3(0.),vec3(0.),0.,0.);vec2 q=l.xz-vec2(10.,0.);float r=length(q),a=atan(q.y,q.x)+uT*0.35,b=fract(a/(2.*PI/7.)+r*0.022);
@@ -975,7 +1074,7 @@ void meetForest(){
   if(d.z>1e-7)tryT((7.-o.z)/d.z,1);else if(d.z<-1e-7)tryT((-7.-o.z)/d.z,2);
   if(d.x<-1e-7)tryT(-o.x/d.x,3);else if(d.x>1e-7)tryT((14.-o.x)/d.x,4);
   if(d.y<-1e-7)tryT(-o.y/d.y,5);else if(d.y>1e-7)tryT((5.-o.y)/d.y,6);
-  t=iSph(o,d,vec3(ISL.x,0.10-42.1,ISL.y),42.1);if(t>0.&&o.y+d.y*t>0.&&t<bt){bt=t;gW=8;}
+  t=iSph(o,d,vec3(ISL.x,0.10-42.1,ISL.y),42.1);if(t>0.&&t<bt){vec2 q=o.xz+d.xz*t-ISL;float a=atan(q.y,q.x);if(length(q)<2.70+0.13*sin(a*3.+1.)+0.07*sin(a*8.)+0.035*sin(a*21.+2.)){bt=t;gW=8;}}
   for(int i=0;i<6;i++){float a=float(i)*1.0472+0.5236;vec3 c=vec3(ISL.x+1.85*cos(a),0.155,ISL.y+1.85*sin(a)),r=vec3(0.27,0.105,0.27),q=(o-c)/r,v=d/r;float A=dot(v,v),B=dot(q,v),D=B*B-A*(dot(q,q)-1.);
     if(D>0.){t=(-B-sqrt(D))/A;if(t>1e-4&&t<bt){bt=t;gW=7;gI=i;gP=q+v*t;gN=normalize(gP/r);}}}
 }
@@ -994,9 +1093,9 @@ void skinForest(vec3 p){
   if(gW==7){float a=atan(gP.z,gP.x);vec3 c=(gI&1)==0?vec3(0.42,0.33,0.20):vec3(0.13,0.17,0.12);surf(MATT,wrlD(gN),c*(0.80+0.20*cos(a*16.)*sat(1.5-foot*30.)*(1.-abs(gN.y)))*(0.55+0.45*smoothstep(-0.9,0.4,gP.y)),0.,0.5);return;}
   if(gW==8){                                                   // moss
     vec2 q=l.xz,g1,g2;ftp(d.xz,d.y,foot,g1,g2);vec4 a=tex(2.,q*0.62,g1*0.62,g2*0.62),b=tex(2.,q*0.17+0.4,g1*0.17,g2*0.17);
-    vec3 n=normalize(vec3((a.r-0.5)*0.9+(b.r-0.5)*0.9,1.,(a.g-0.5)*0.9+(b.g-0.5)*0.9)),c=mix(vec3(0.020,0.050,0.008),vec3(0.16,0.25,0.030),a.b*0.75+b.b*0.35);
+    vec3 n=normalize(vec3((a.r-0.5)*0.9+(b.r-0.5)*0.9,1.,(a.g-0.5)*0.9+(b.g-0.5)*0.9)),c=mix(vec3(0.010,0.022,0.005),vec3(0.082,0.128,0.022),a.b*0.75+b.b*0.35);c=mix(c,vec3(0.095,0.080,0.030),smoothstep(0.62,0.9,b.a)*0.45);
     float k=1.;for(int i=0;i<6;i++){float an=float(i)*1.0472+0.5236;vec2 v=q-ISL-1.85*vec2(cos(an),sin(an));k*=1.-0.75*exp(-pow(length(v)/0.30,4.)*0.8);}
-    c*=k*(0.45+0.75*a.b);c+=vec3(0.05,0.08,0.012)*pow(1.-sat(-d.y),4.);surf(MATT,wrlD(n),c,0.,0.5);return;}
+    c*=k*(0.45+0.75*a.b);c+=vec3(0.028,0.045,0.008)*pow(1.-sat(-d.y),4.);surf(MATT,wrlD(n),c,0.,0.5);return;}
   // the path: boards on the water's level, a hand's breadth of shadow at their edges
   float e=max(abs(l.z)-0.80,l.x-(ISL.x-2.75)),f=foot/max(-d.y,0.08);
   if(e<0.){vec2 g1,g2;ftp(d.zx,d.y,foot,g1,g2);float gl;vec3 a=boards(l.zx*vec2(1.,0.93),g1,g2,gl)*vec3(0.62,0.60,0.58);a*=0.35+0.65*smoothstep(0.,0.05+f,-e);surf(MATT,vec3(0.,1.,0.),a,0.25,0.25);return;}
@@ -1209,9 +1308,9 @@ void main(){
 #if MODE==0
     if(uNSnk>0){t=hitSnakes(ro,rd,bt,true,n);if(t>0.&&t<bt){bt=t;ob=4;hCart=-1;gN=n;}}
     if(rg==0&&it<6)rodsOct();
-    if(rg==2){float T=exp(-bt/85.);acc+=thr*(1.-T)*pitAir(ro.y+rd.y*min(bt,40.));thr*=T;}
+    if(rg==2){float T=exp(-bt/100.);acc+=thr*(1.-T)*pitAir(ro.y+rd.y*min(bt,40.));thr*=T;}
     if(rg==4&&it<3){                                            // daylight hanging in the dusty air under the open crown
-      vec3 l=loc(ro),d=locD(rd);vec2 q=l.xz-vec2(11.,0.);float a=dot(d.xz,d.xz),h=dot(q,d.xz),c=h*h-a*(dot(q,q)-36.);if(c>0.&&a>1e-6){c=sqrt(c);float s0=max((-h-c)/a,0.),s1=min((-h+c)/a,bt);if(s1>s0){float m=1.-exp(-(s1-s0)*0.011);acc+=thr*vec3(0.55,0.70,0.98)*m*0.85;thr*=1.-m*0.4;}}}
+      vec3 l=loc(ro),d=locD(rd);vec2 q=l.xz-vec2(11.,0.);float a=dot(d.xz,d.xz),h=dot(q,d.xz),c=h*h-a*(dot(q,q)-36.);if(c>0.&&a>1e-6){c=sqrt(c);float s0=max((-h-c)/a,0.),s1=min((-h+c)/a,bt);if(s1>s0){float m=1.-exp(-(s1-s0)*0.0085);acc+=thr*vec3(0.50,0.66,0.98)*m*0.80;thr*=1.-m*0.4;}}}
     if(rg==8&&uAlert>0.&&it<3){                                 // the beacon's beams, seen in the haze under the plate
       vec3 l=loc(ro),d=locD(rd);float len=min(bt,24.),j=dith(5.).x,s=0.;for(int i=0;i<8;i++){vec3 q=l+d*len*(float(i)+j)/8.;if(q.y>uPlate||q.x<0.)continue;vec2 v=q.xz-vec2(8.5,0.);float an=atan(v.y,v.x)-uT*4.5,r2=dot(v,v),h=q.y-uPlate+0.25;s+=(pow(max(cos(an),0.),22.)+pow(max(-cos(an),0.),22.))*exp(-h*h/(0.5+r2*0.09))/(1.+r2*0.05);}
       acc+=thr*vec3(1.,0.035,0.02)*uAlert*s*len*0.034;}
@@ -1360,7 +1459,6 @@ const cv=document.getElementById('c');
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,xrCompatible:true,powerPreference:'high-performance'});
 const $=id=>document.getElementById(id);
 const coarse=matchMedia('(pointer:coarse)').matches;
-if(coarse)$('hint').textContent='Drag to look · joystick to walk · L / R to punch';
 
 const P={sides:8,width:10,height:6,thick:6,iron:0.12,silver:97.5,wave:0.08,seam:1.2,bounces:56,exp:0,scale:coarse?0.6:0.85,mf:false,mc:false,you:true,center:0,vol:0.6,room:'oct',walls:'crt',av:'stack',view:'eye',ballD:8,tile:1,wob:0.15,grout:0.5,door:false,door2:false,door3:false,door4:false,gloss:false,auto:true};
 // the door in the octagon: the wall straight ahead of where you start. door.v slides 0 (shut) to 1 (open)
@@ -1406,60 +1504,43 @@ function whereIs(x,z){const [ex,ez]=doorE(),al=x*ex+z*ez,sd=-x*ez+z*ex,A=(P.widt
   }
   return {al,sd,rg:P.room!=='oct'||al<=A?0:al<=A+HALL.HL?1:2};}
 const SL=[
-  ['width','Room width across flats',2.5,20,0.1,v=>v.toFixed(1)+' m','oct'],
+  ['width','Room width, wall to wall',2.5,20,0.1,v=>v.toFixed(1)+' m','oct'],
   ['height','Ceiling height',2.4,10,0.1,v=>v.toFixed(1)+' m','oct'],
-  ['ballD','Sphere diameter',4,16,0.1,v=>v.toFixed(1)+' m','ball'],
-  ['tile','Tile size',0.5,10,0.1,v=>v.toFixed(1)+' cm','ball'],
-  ['wob','Tile wobble (how crooked each is glued)',0,3,0.05,v=>v.toFixed(2)+'°','ball'],
+  ['seam','Edge of each panel',0,4,0.1,v=>v.toFixed(1)+' cm','oct'],
+  ['ballD','Width of the ball',4,16,0.1,v=>v.toFixed(1)+' m','ball'],
+  ['tile','Width of each tile',0.5,10,0.1,v=>v.toFixed(1)+' cm','ball'],
+  ['wob','How crookedly they are glued',0,3,0.05,v=>v.toFixed(2)+'°','ball'],
   ['grout','Gap between tiles',0,3,0.1,v=>v.toFixed(1)+' mm','ball'],
-  ['thick','Glass thickness',0,10,0.5,v=>v.toFixed(1)+' mm'],
-  ['iron','Iron in glass (green tint)',0,2,0.05,v=>v<0.25?'low-iron':v.toFixed(2)+'× standard'],
-  ['silver','Silver backing reflectance',80,99,0.5,v=>v.toFixed(1)+'%'],
-  ['wave','Flatness error',0,3,0.05,v=>v.toFixed(2)+' mrad'],
-  ['seam','Panel seam width',0,4,0.1,v=>v.toFixed(1)+' cm','oct'],
-  ['bounces','Max bounces traced',4,128,1,v=>String(v)],
-  ['exp','Exposure',-3,3,0.1,v=>(v>0?'+':'')+v.toFixed(1)+' EV'],
-  ['scale','Render resolution',0.3,1,0.05,v=>Math.round(v*100)+'%']
+  ['thick','Thickness',0,10,0.5,v=>v.toFixed(1)+' mm','glass'],
+  ['iron','Iron in it, which tints it green',0,2,0.05,v=>v<0.25?'low':v.toFixed(2)+' × ordinary','glass'],
+  ['silver','How much the silver reflects',80,99,0.5,v=>v.toFixed(1)+'%','glass'],
+  ['wave','How far from flat',0,3,0.05,v=>v.toFixed(2)+' mrad','glass'],
+  ['exp','Exposure',-3,3,0.1,v=>(v>0?'+':'')+v.toFixed(1)+' EV','pic'],
+  ['scale','Detail traced each frame',0.3,1,0.05,v=>P.auto?'set by speed':Math.round(v*100)+'%','pic'],
+  ['bounces','Most reflections followed',4,128,1,v=>String(v),'pic']
 ];
 const PRE=[
-  ['Fresh silvered glass',{iron:1,thick:6,silver:96,wave:0.15,seam:1.2}],
   ['Low-iron glass',{iron:0.12,thick:6,silver:97.5,wave:0.08,seam:1.2}],
-  ['Old & wavy',{iron:1.8,thick:6,silver:85,wave:1.6,seam:2.5}]
+  ['Ordinary glass',{iron:1,thick:6,silver:96,wave:0.15,seam:1.2}],
+  ['Old and wavy',{iron:1.8,thick:6,silver:85,wave:1.6,seam:2.5}]
 ];
 const SIDES=[3,4,5,6,8,12];
 
-$('presets').innerHTML=PRE.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
-$('sides').innerHTML+=SIDES.map(n=>`<button data-n="${n}">${n}</button>`).join('');
-$('sliders').innerHTML=SL.map(s=>`<label class="s" data-room="${s[6]||''}"><span>${s[1]}</span><b id="v_${s[0]}"></b><input type="range" id="s_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></label>`).join('');
+$('presets').innerHTML=PRE.map((p,i)=>`<button class="k" data-p="${i}">${p[0]}</button>`).join('');
+$('sides').innerHTML=SIDES.map(n=>`<button class="k" data-n="${n}" aria-label="${n} sides">${n}</button>`).join('')+'<span class="note" style="margin-left:5px">sides</span>';
+for(const s of SL)$('sl_'+s[6]).insertAdjacentHTML('beforeend',`<label class="s"><span>${s[1]}</span><b id="v_${s[0]}"></b><input type="range" id="s_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}"></label>`);
 
 let dirty=true,resize=true;
 function sync(){
   for(const s of SL){$('s_'+s[0]).value=P[s[0]];$('v_'+s[0]).textContent=s[5](+P[s[0]]);}
   for(const b of $('sides').querySelectorAll('button'))b.classList.toggle('on',+b.dataset.n===P.sides);
-  $('t_mf').classList.toggle('on',P.mf);$('t_mc').classList.toggle('on',P.mc);$('t_you').classList.toggle('on',P.you);$('t_gloss').classList.toggle('on',!!P.gloss);
-  $('center').value=P.center;
-  const ball=P.room==='ball';
-  for(const b of $('room').querySelectorAll('button'))b.classList.toggle('on',b.dataset.room===P.room);
-  for(const l of $('sliders').querySelectorAll('label'))l.hidden=!!l.dataset.room&&l.dataset.room!==P.room;
-  const scr=P.room==='screens';
-  $('sides').hidden=ball;$('face').hidden=ball||scr;$('t_mc').hidden=ball;$('wallsrow').hidden=!scr;
-  for(const b of $('wallsrow').querySelectorAll('button'))b.classList.toggle('on',b.dataset.w===P.walls);
-  for(const b of $('yourow').querySelectorAll('button'))b.classList.toggle('on',b.dataset.av?b.dataset.av===P.av:b.dataset.view===P.view);
-  $('t_you').textContent=P.av==='pillar'?'Show the pillar':'Show the TV stack';
-  if(scr){
-    $('sidenote').innerHTML=`<b>Screen room.</b> Every wall is a stack of ${P.walls==='crt'?'old CRT sets':'flat video panels'}, all showing the same source. You are a mirror pillar made of the same silvered glass as the octagon walls, so you reflect the screens around you. Switch View to Orbit to see yourself.`;
-    return physics();
-  }
-  if(ball){
-    const R=P.ballD/2,tiles=4*Math.PI*R*R/Math.pow(P.tile/100,2);
-    const nice=tiles>=1e6?(tiles/1e6).toFixed(1)+' million':Math.round(tiles/1000)+' thousand';
-    $('sidenote').innerHTML=`<b>Mirror ball: about ${nice} tiles.</b> Each tile is its own flat mirror, angled toward the centre and glued slightly crooked. In a perfectly smooth sphere a ray keeps the same closest distance to the centre on every bounce, so from the exact centre you would see only yourself. The crooked tiles break that pattern and scatter the light into sparkle.`;
-    return physics();
-  }
-  const ok=P.sides<=4;
-  $('sidenote').innerHTML=ok
-    ?`<b>${P.sides} sides: a seamless lattice.</b> Each corner angle (${Math.round(180-360/P.sides)}°) divides 180° exactly, so every reflected room lines up with its neighbours, like a true kaleidoscope.`
-    :`<b>${P.sides} sides: the reflections tear.</b> The ${Math.round(180-360/P.sides)}° corners don't divide 180°, so the rooms seen through two adjacent mirrors disagree, and the reflected world breaks along every corner line. Only 3 and 4 sides tile cleanly.`;
+  for(const k of ['mf','mc','gloss','you','auto'])$('t_'+k).classList.toggle('on',!!P[k]);
+  $('center').value=P.center;$('face').disabled=P.room!=='oct';$('wallsrow').hidden=P.room!=='screens';
+  for(const b of $('wallsrow').children)b.classList.toggle('on',b.dataset.w===P.walls);
+  for(const r of ['yourow','viewrow'])for(const b of $(r).children)b.classList.toggle('on',b.dataset.av?b.dataset.av===P.av:b.dataset.view===P.view);
+  const c=Math.round(180-360/P.sides);
+  $('sidenote').textContent=P.sides<=4?`With ${P.sides} sides the reflected rooms line up for ever: the ${c}° corners go into 180° a whole number of times.`
+    :`With ${P.sides} sides the reflections tear: the ${c}° corners don't go into 180° evenly, so the rooms seen in two mirrors disagree along the corner. Only 3 and 4 line up.`;
   physics();
 }
 function mirR(ci,ch){
@@ -1472,16 +1553,19 @@ function physics(){
   const R=[0,1,2].map(c=>mirR(1,c));
   const pct=x=>(x*100).toFixed(1);
   const k30=R.map(r=>Math.pow(r,30));
-  $('rline').innerHTML=`At normal incidence each bounce keeps <strong>${pct(R[0])}% red · ${pct(R[1])}% green · ${pct(R[2])}% blue</strong>. The 30th image is ${(k30[1]*100).toFixed(1)}% as bright, and blue has fallen to ${(k30[2]/k30[1]*100).toFixed(0)}% of green.`;
+  $('rline').innerHTML=`Straight on, each bounce keeps <strong>${pct(R[0])}% of the red light, ${pct(R[1])}% of the green and ${pct(R[2])}% of the blue</strong>. The 30th image is ${(k30[1]*100).toFixed(0)}% as bright, with ${(k30[2]/k30[1]*100).toFixed(0)}% as much blue as green. Bounce by bounce, white light turns:`;
   const ks=[1,2,4,8,16,32,64];
   const sr=x=>{x=Math.max(0,Math.min(1,x));return Math.round(255*(x<=0.0031308?x*12.92:1.055*Math.pow(x,1/2.4)-0.055));};
   $('sw').innerHTML=ks.map(k=>{const c=R.map(r=>Math.pow(r,k)*0.85);return `<div><i style="background:rgb(${c.map(sr).join(',')})"></i>${k}</div>`;}).join('');
 }
-const TVS=[['off','Off'],['bars','Color bars'],['cam','Camera'],['file','Video file'],['fb','Feedback']];
+const TVS=[['cam','Your camera'],['bars','Color bars'],['file','A video or picture'],['fb','Feedback'],['off','Nothing']];
 let tv='bars',stream=null,camWanted=false,fileKind='',imgEl=null,feedDirty=true;
-$('tv').innerHTML+=TVS.map(t=>`<button data-tv="${t[0]}">${t[1]}</button>`).join('');
+$('tv').innerHTML=TVS.map(t=>`<button class="k" data-tv="${t[0]}">${t[1]}</button>`).join('');
 const vid=$('vid');
-function note(t){$('feednote').hidden=!t;$('feednote').textContent=t||'';}
+let toastT=0;
+function toast(t,ms=7000){$('hint').textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>{if($('hint').textContent===t)$('hint').textContent='';},ms);}
+// said beside the screens' switches, and over the picture too when the cabinet is shut
+function note(t){$('feednote').hidden=!t;$('feednote').textContent=t||'';if(t&&!drawerOpen)toast(t);}
 function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;}selfOff();}
 // Your own voice is not played back to you unless "Hear myself" is on. The mic for it is opened only while that is on,
 // the camera is the source, sound is on and the page is showing; otherwise it is closed, not just muted.
@@ -1540,24 +1624,22 @@ document.addEventListener('visibilitychange',()=>{
   else if(camWanted&&tv==='cam'&&!stream)startCam();
 });
 setTV('bars');
-$('room').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.room=b.dataset.room;
-  if(P.room==='screens'){P.av='pillar';P.view='orbit';}else{P.av='stack';P.view='eye';}sync();dirty=true;});
 $('wallsrow').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.walls=b.dataset.w;sync();dirty=true;});
-$('yourow').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.av)P.av=b.dataset.av;else P.view=b.dataset.view;sync();dirty=true;});
+for(const r of ['yourow','viewrow'])$(r).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.av)P.av=b.dataset.av;else P.view=b.dataset.view;sync();dirty=true;});
 $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;Object.assign(P,PRE[+b.dataset.p][1]);for(const x of $('presets').children)x.classList.toggle('on',x===b);sync();dirty=true;});
 $('presets').children[0].classList.add('on');
 $('sides').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;P.sides=+b.dataset.n;sync();dirty=true;});
-$('sliders').addEventListener('input',e=>{const k=e.target.id.slice(2);P[k]=+e.target.value;$('v_'+k).textContent=SL.find(s=>s[0]===k)[5](P[k]);if(k==='scale'){P.auto=false;resize=true;}physics();dirty=true;});
-for(const k of ['mf','mc','you','gloss'])$('t_'+k).addEventListener('click',()=>{P[k]=!P[k];sync();dirty=true;});
+$('workshop').addEventListener('input',e=>{if(!/^s_/.test(e.target.id))return;const k=e.target.id.slice(2);P[k]=+e.target.value;$('v_'+k).textContent=SL.find(s=>s[0]===k)[5](P[k]);if(k==='scale'){P.auto=false;resize=true;$('t_auto').classList.remove('on');$('v_scale').textContent=Math.round(P.scale*100)+'%';}physics();dirty=true;});
+for(const k of ['mf','mc','you','gloss','auto'])$('t_'+k).addEventListener('click',()=>{P[k]=!P[k];if(k==='auto')resize=true;sync();dirty=true;});
 $('center').addEventListener('change',e=>{P.center=+e.target.value;dirty=true;});
-$('ws').addEventListener('click',()=>{const w=$('workshop');w.hidden=!w.hidden;$('ws').setAttribute('aria-expanded',String(!w.hidden));$('ws').classList.toggle('on',!w.hidden);});
+$('ws').addEventListener('click',()=>{const w=$('workshop'),on=w.hidden;w.hidden=!on;$('ws').setAttribute('aria-expanded',String(on));$('ws').classList.toggle('on',on);$('ws').textContent=on?'Close the workshop':'Open the workshop';drawer.classList.toggle('deep',on);if(on)requestAnimationFrame(()=>w.scrollIntoView({block:'start',behavior:'smooth'}));else tray.scrollTop=0;});$('wsx').addEventListener('click',()=>$('ws').click());
 // The settings drawer. Its front is all that shows when it is shut; click the front or drag it to pull the tray out.
 // --dh is how much of the drawer is showing, so the chat and the joystick sit on top of it. The picture keeps its size.
 const drawer=$('panel'),pull=$('pull'),tray=$('tray');
 let drawerOpen=false,pullDrag=null,pullMoved=false;
 const setDH=px=>document.documentElement.style.setProperty('--dh',px!=null?px+'px':drawerOpen?drawer.offsetHeight+'px':'');
 function setDrawer(on,save=true){
-  drawerOpen=on;drawer.classList.toggle('open',on);drawer.classList.remove('peek');pull.setAttribute('aria-expanded',String(on));tray.inert=!on;setDH();
+  drawerOpen=on;drawer.classList.toggle('open',on);drawer.classList.remove('peek');pull.setAttribute('aria-expanded',String(on));tray.inert=!on;document.body.classList.toggle('drawer',on);setDH();if(on&&window.__ways)window.__ways(false);
   if(save)try{localStorage.setItem('funhaus.drawer',on?'1':'0');}catch(e){}
 }
 {let was=null;try{was=localStorage.getItem('funhaus.drawer');}catch(e){}
@@ -1585,10 +1667,10 @@ const pullEnd=e=>{
   document.body.classList.remove('pulling');drawer.style.transform='';setDrawer(open);
 };
 pull.addEventListener('pointerup',pullEnd);pull.addEventListener('pointercancel',pullEnd);
-new MutationObserver(()=>{const t=$('botinfo').textContent;$('pullinfo').textContent=t?'Rerun: '+t:'';}).observe($('botinfo'),{childList:true,characterData:true,subtree:true});
+new MutationObserver(()=>{const t=$('botinfo').textContent;$('pullinfo').textContent=t?'Rerun '+t:'';}).observe($('botinfo'),{childList:true,characterData:true,subtree:true});
 sync();
 let realFS=false;
-function setFS(on){document.body.classList.toggle('fs',on);$('fsbtn').textContent=on?'Exit full screen':'Full screen';}
+function setFS(on){document.body.classList.toggle('fs',on);const b=$('fsbtn');b.classList.toggle('on',on);b.title=(on?'Leave full screen':'Full screen')+' (F)';b.setAttribute('aria-label',on?'Leave full screen':'Full screen');}
 async function toggleFS(){
   const de=document.documentElement,inFS=document.body.classList.contains('fs');
   if(!inFS){
@@ -1978,7 +2060,7 @@ function onIR(e){
   const nx=1-cur,t=actx.currentTime;conv[nx].buffer=buf;
   cg[nx].gain.setTargetAtTime(1,t,0.12);cg[cur].gain.setTargetAtTime(0,t,0.12);cur=nx;
   const f=x=>x==null?'>3 s':x.toFixed(1)+' s';
-  $('rtq').textContent='Reverb '+f(rt[1]);
+  $('rtq').textContent='A clap rings for '+f(rt[1])+' in here.';
   const ball=P.room==='ball';
   $('acou').innerHTML=`<strong>Acoustics.</strong> Reverb time ${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz, ${f(rt[2])} at 4 kHz. The direct sound and early echoes are computed every frame from exact reflection geometry and played through live delay lines, so they follow you without lag. The reverb tail comes from 3,000 sound rays traced through the room and is rebuilt when you change the room or settle somewhere new. Walls are ${ball?'mirror tiles on a hard shell':P.room==='screens'?(P.walls==='crt'?'stacked CRT sets (lumpy, so they scatter sound)':'glass-fronted panels'):'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
     (ball?` The tiles are far smaller than sound wavelengths (8 cm to 1.4 m), so to sound the ball is a smooth curved shell that focuses echoes back toward its centre. Only tiles near wavelength size scatter the high band.`:'');
@@ -2084,12 +2166,12 @@ async function setSound(on){
   if(!actx)audioInit();
   soundOn=on;
   for(const p of peers.values())peerAudio(p);
-  $('sndbtn').textContent=soundOn?'On':'Turn on';$('sndbtn').classList.toggle('on',soundOn);$('volw').hidden=!soundOn;
+  $('sndbtn').textContent=soundOn?'Sound is on':'Turn sound on';$('sndbtn').classList.toggle('on',soundOn);$('sndtool').classList.toggle('off',!soundOn);$('sndtool').title=soundOn?'Turn sound off':'Turn sound on';$('sndtool').setAttribute('aria-label',$('sndtool').title);$('volw').hidden=!soundOn;
   try{if(soundOn)await actx.resume();}catch(e){}   // before the first tap this waits until there is one
   if(soundOn)lastGeo='';
   audioRoute();selfSync();
 }
-$('sndbtn').addEventListener('click',()=>{setSound(!soundOn);try{localStorage.setItem('funhaus.sound',soundOn?'1':'0');}catch(e){}});
+for(const id of ['sndbtn','sndtool'])$(id).addEventListener('click',()=>{setSound(!soundOn);try{localStorage.setItem('funhaus.sound',soundOn?'1':'0');}catch(e){}});
 // Sound is on unless you turned it off last time. Browsers keep audio paused until the first tap, click or key on the
 // page, so it starts then.
 {let pref=null;try{pref=localStorage.getItem('funhaus.sound');}catch(e){}
@@ -2104,8 +2186,9 @@ const MAXN=()=>useF?128:2;                                    // frames averaged
 let drew=false;
 // places that move by themselves: the Forest's mist and water, once its door is open
 const placeLive=()=>{if(P.room!=='oct'||XR[0].st.v<=0)return false;const w=whereIs(cam.x,cam.z);return w.rg===0||w.xr===XR[0];};
-function building(on){document.body.classList.toggle('building',on);}
-function sayPicture(live){$('spp').textContent=`${W} × ${H}, traced at ${Math.round(100*tw/Math.max(1,W))}%`+(live?', live':n>=MAXN()?', settled':'');}
+let opened=false;
+function building(on){document.body.classList.toggle('building',on);if(!on&&!opened){opened=true;const d=$('door');d.classList.add('gone');setTimeout(()=>{d.hidden=true;},900);setTimeout(()=>{tracer(1);tracer(2);},6000);}}   // and get the other two kinds of room ready while nobody is waiting
+function sayPicture(live){if(!drawerOpen)return;$('spp').textContent=`The picture is ${W} × ${H}, each frame traced at ${Math.round(100*tw/Math.max(1,W))}% of that and built up over many.`+(live?'':n>=MAXN()?' It has settled.':'');}
 // x,y,z (avatar frame: right, up, forward), half sizes, yaw offset, style
 // styles: 0 wood console, 1 black 90s set, 2 silver portable, 3 beige computer monitor, 4 white sphere set, 5 red 70s portable
 const STACK=[
@@ -2138,6 +2221,7 @@ function frame(now){
   const live=isLive()||netLive()||skyLive()||placeLive(),go=live||n<MAXN();
   if(go){uploadFeed();draw();n++;}
   if(go&&drew)keepPace(ms,now);drew=go;sayPicture(live);
+  compassTick();planTick(now);
   dbgFrame(now,live);
   netAfterDraw(now);botAfterDraw(now);feedAfterDraw(now);pressTick(now);snkTick(now);boboTick(now);forestTick();
   requestAnimationFrame(frame);
@@ -2243,7 +2327,7 @@ function glowMap(){
   gm.want.fill(0);const ps=[...P2.values()];for(const p of ps){p.x/=p.n;p.y/=p.n;p.z/=p.n;}
   for(let j=0;j<H2;j++)for(let i=0;i<W2;i++){const x=(i+0.5),z=(j+0.5)-9;let r=0,g=0,b=0;
     for(const p of ps){const dx=x-p.x,dz=z-p.z,h=p.y,f=dx*p.nx+dz*p.nz;if(f<=0.05)continue;const d2=dx*dx+dz*dz+h*h,w=f*(h+0.6)/(d2*d2+1.2);r+=p.r*w;g+=p.g*w;b+=p.b*w;}
-    const o=(j*W2+i)*4,s=0.30;gm.want[o]=0.012+r*s;gm.want[o+1]=0.013+g*s;gm.want[o+2]=0.018+b*s;gm.want[o+3]=1;}
+    const o=(j*W2+i)*4,s=0.26;gm.want[o]=0.006+r*s;gm.want[o+1]=0.007+g*s;gm.want[o+2]=0.012+b*s;gm.want[o+3]=1;}
   for(let i=0;i<gm.data.length;i++)gm.data[i]+=(gm.want[i]-gm.data[i])*0.35;
   gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,gm.tex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W2,H2,gl.RGBA,gl.FLOAT,gm.data);return gm.tex;
 }
@@ -2314,21 +2398,133 @@ function cover(ctx,src,sw,sh,dx,dy,dw,dh){
   try{ctx.drawImage(src,(sw-cw)/2,(sh-ch)/2,cw,ch,dx,dy,dw,dh);}catch(e){}
 }
 
-// cart controls
-$('cartrow').innerHTML='<span>Cart</span>'+[1,2,3,4,5,6].map(n=>`<button data-n="${n}" aria-label="${n} set${n>1?'s':''}">${n}</button>`).join('')+'<span style="margin-left:4px">sets</span><button id="cartedit" aria-expanded="false">Pick the sets</button>';
-function syncCart(){
-  for(const b of $('cartrow').querySelectorAll('button[data-n]'))b.classList.toggle('on',+b.dataset.n===myCart.n);
-  $('setsrow').innerHTML=FILL.slice(0,myCart.n).map((s,i)=>`<button data-s="${s}"><i>${i+1}</i>${STYLE_NAMES[myCart.styles[s]]}</button>`).join('');
-  $('cartrow').hidden=P.av==='pillar';$('setsrow').hidden=P.av==='pillar'||$('cartedit').getAttribute('aria-expanded')!=='true';
+// ---------------- the cabinet: a floor plan to go by, your cart, company, sound, and the workshop under them ----------------
+const NS='http://www.w3.org/2000/svg',svg=(t,a={},...kids)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);e.append(...kids);return e;};
+// each place's solid, the same in the room, on the plan and on the compass
+const SOLID=[
+  s=>svg('circle',{r:s*0.95,fill:'#ffe2b0'}),
+  s=>svg('circle',{r:s,fill:'#5aa8ff'}),
+  s=>svg('rect',{x:-s*0.85,y:-s*0.85,width:s*1.7,height:s*1.7,fill:'#ffb324'}),
+  s=>svg('path',{d:`M0 ${-s}L${s*1.05} ${s*0.85}H${-s*1.05}Z`,fill:'#3fd06c'}),
+  s=>{const g=svg('g',{fill:'none','stroke-width':s*0.22});['#f0442e','#ff8a1f','#ffd23a','#2fbf6a','#3b7bff'].forEach((c,i)=>{const r=s*(1.12-i*0.2);g.append(svg('path',{d:`M${-r} ${s*0.65}a${r} ${r} 0 0 1 ${2*r} 0`,stroke:c}));});return g;},
+];
+const PLACES=[
+  {k:0,name:'The octagon',note:'Eight walls of mirror and four doors. The lanterns show which is which.'},
+  {k:1,name:'The pit',lab:['Pit'],col:'#5aa8ff',note:'A mirrored shaft with rings of light and no rail. Go over the edge and the Shred Hole takes you.'},
+  {k:2,name:'The Feeding Room',lab:['Feeding','Room'],col:'#ffb324',note:'Hundreds of stacked sets under a dome, tuned to live webcams from around the world.'},
+  {k:3,name:'The Forest',lab:['Forest'],col:'#3fd06c',note:'A wood at sunrise on every wall, water for a floor. Find a cushion and stay a while.'},
+  {k:4,name:'The Rainboa Room',lab:['Rainboa','Room'],col:'#ff6f8f',note:'182 clowns to punch. When the siren goes, get out from under the ceiling.'},
+  {k:'ball',name:'The mirror ball',lab:['Mirror','ball'],col:'#d9dde2',note:'Inside a mirror ball, among thousands of little mirrors all glued on slightly crooked.'},
+  {k:'screens',name:'The screen room',lab:['Screen','room'],col:'#b48cff',note:'Every wall is screens, and you are a pillar of mirror in the middle of them.'}];
+const hereNow=()=>{if(P.room!=='oct')return P.room;const w=whereIs(cam.x,cam.z);return w.rg===0?0:(w.rg+1)>>1;};
+// the plan turns the building a quarter: the pit on the left, the Forest at the top
+const toMap=(x,z)=>P.room==='ball'?[-27+z*7/(P.ballD/2),-20-x*7/(P.ballD/2)]:P.room==='screens'?[27+z*7/apo(),-20-x*7/apo()]:[z,-x];
+const plan={els:new Map(),me:null,who:null,key:'',t:0};
+function planDraw(){
+  const key=[P.sides,P.width].join();if(key===plan.key)return;plan.key=key;const S=$('plan'),A=P.width/2;S.replaceChildren();plan.els.clear();
+  const D=[[HALL.HL,2*HALL.PW,HALL.PW],[FEED.HL,FEED.FD,FEED.FW],[XR[0].HL,XR[0].D,XR[0].W],[XR[1].HL,XR[1].D,XR[1].W]],E=[doorE(),doorE2(),xrE(XR[0]),xrE(XR[1])],on=[true,true,P.sides>2&&xrFits(XR[0]),xrFits(XR[1])],hw=doorHW();
+  const R=A+36,wide=Math.max(41,A+36),tall=Math.max(31,A+26);S.setAttribute('viewBox',`${-wide} ${-tall} ${2*wide} ${2*tall}`);
+  const halls=svg('g',{fill:'#8c96d8','fill-opacity':'.28'});S.append(halls);
+  const add=(pl,shape,cx,cy,sz)=>{const g=svg('g',{class:'pl',tabindex:0,role:'button','aria-label':pl.name});shape.setAttribute('class','rm');shape.setAttribute('fill',pl.col||'#ffe2b0');shape.setAttribute('stroke',pl.col||'#ffe2b0');g.append(shape);
+    if(pl.lab){const s=SOLIDFOR(pl.k,sz);s.setAttribute('transform',`translate(${cx} ${cy-(pl.lab.length>1?3.7:2.3)})`);g.append(s);pl.lab.forEach((t,i)=>{const x=svg('text',{x:cx,y:cy+(pl.lab.length>1?2.6:3.9)+i*3.8});x.textContent=t;g.append(x);});}
+    g.addEventListener('click',()=>goTo(pl.k));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goTo(pl.k);}});plan.els.set(pl.k,g);S.append(g);};
+  const oct=svg('polygon',{points:Array.from({length:P.sides},(_,i)=>{const a=2*Math.PI*(i+0.5)/P.sides,r=A/Math.cos(Math.PI/P.sides);return [Math.sin(a)*r,-Math.cos(a)*r].map(v=>v.toFixed(2)).join();}).join(' ')});add(PLACES[0],oct,0,0,0);
+  for(let i=0;i<4;i++){if(!on[i])continue;const [ex,ez]=E[i],[hl,d,w]=D[i],pt=(al,sd)=>{const x=al*ex-sd*ez,z=al*ez+sd*ex;return [z,-x];},poly=(a,b,h)=>[pt(a,-h),pt(b,-h),pt(b,h),pt(a,h)].map(p=>p.map(v=>v.toFixed(2)).join()).join(' ');
+    halls.append(svg('polygon',{points:poly(A,A+hl,hw)}));const c=pt(A+hl+d/2,0);add(PLACES[i+1],svg('polygon',{points:poly(A+hl,A+hl+d,w)}),c[0],c[1],2.5);}
+  add(PLACES[5],svg('circle',{cx:-27,cy:-20,r:8}),-27,-20,2.2);
+  add(PLACES[6],svg('polygon',{points:Array.from({length:8},(_,i)=>{const a=2*Math.PI*(i+0.5)/8,r=8.6;return [27+Math.sin(a)*r,-20-Math.cos(a)*r].map(v=>v.toFixed(2)).join();}).join(' ')}),27,-20,2.2);
+  plan.who=svg('g',{'pointer-events':'none'});plan.see=svg('path',{class:'see',d:'M0 0L9 -5.800A10.700 10.700 0 0 1 9 5.800Z'});plan.me=svg('g',{'pointer-events':'none'},plan.see,svg('circle',{class:'me',r:1.7}));S.append(plan.who,plan.me);
 }
-$('cartrow').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;
-  if(b.id==='cartedit'){const open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));b.classList.toggle('on',open);}
-  else myCart.n=+b.dataset.n;
-  store.set('cart',myCart);syncCart();dirty=true;
-});
-$('setsrow').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=+b.dataset.s;myCart.styles[s]=(myCart.styles[s]+1)%6;store.set('cart',myCart);syncCart();dirty=true;});
+const xrFits=r=>{const w=r.wall(),used=[doorWall(),doorWall2()];if(r===XR[1])used.push(XR[0].wall());return !used.includes(w);};
+function SOLIDFOR(k,s){
+  if(typeof k==='number')return SOLID[k](s);
+  if(k==='ball'){const g=svg('g',{fill:'none',stroke:'#d9dde2','stroke-width':s*0.14});g.append(svg('circle',{r:s}));for(const q of [0.35,0.8])g.append(svg('ellipse',{rx:s*q,ry:s}));for(const q of [-0.5,0,0.5])g.append(svg('path',{d:`M${-s*Math.sqrt(1-q*q)} ${q*s}H${s*Math.sqrt(1-q*q)}`}));return g;}
+  const g=svg('g');for(let i=0;i<4;i++)g.append(svg('rect',{x:(i%2?0.12:-1.05)*s,y:(i>1?0.12:-0.85)*s,width:s*0.93,height:s*0.75,rx:s*0.12,fill:'#b48cff'}));return g;}
+function planTick(now){
+  if(!drawerOpen||now-plan.t<50)return;plan.t=now;planDraw();
+  const here=hereNow();for(const [k,g] of plan.els)g.classList.toggle('here',k===here);
+  const pl=PLACES.find(p=>p.k===here)||PLACES[0];if($('placenote').dataset.k!==String(here)){$('placenote').dataset.k=String(here);$('placenote').innerHTML='<b>'+pl.name+'.</b> '+pl.note;}
+  const [x,y]=toMap(cam.x,cam.z);plan.me.setAttribute('transform',`translate(${x.toFixed(2)} ${y.toFixed(2)})`);plan.see.setAttribute('transform',`rotate(${(cam.yaw*180/Math.PI+180).toFixed(1)})`);
+  const dots=[];for(const p of peers.values())if(p.st)dots.push([p.dx,p.dz,'who']);if(bot.on)dots.push([bot.x,bot.z,'bot']);
+  while(plan.who.childNodes.length>dots.length)plan.who.lastChild.remove();dots.forEach(([a,b,c],i)=>{let e=plan.who.childNodes[i];if(!e){e=svg('circle',{r:1.4});plan.who.append(e);}const m=toMap(a,b);e.setAttribute('class',c);e.setAttribute('cx',m[0].toFixed(2));e.setAttribute('cy',m[1].toFixed(2));});
+}
+// go somewhere: a blink of dark, and you're standing just inside it with its door open
+let going=0;
+function goTo(k){
+  if(xrSession||going)return;if(me.dy<0){if(!$('pitend').hidden)$('pitback').click();else return;}
+  going=1;document.body.classList.add('iris');
+  setTimeout(()=>{
+    const was=P.room;Object.assign(me,{state:'up',tilt:0,tv:0,bal:0,vx:0,vz:0,wob:0});me.rig=mkRig();
+    if(typeof k==='string'){P.room=k;if(k==='screens'){P.av='pillar';P.view='orbit';}else{P.av='stack';P.view='eye';}cam.x=0.4;cam.z=1.4;cam.yaw=0.3;cam.pitch=k==='ball'?0.12:-0.04;}
+    else{if(was!=='oct'){P.room='oct';P.av='stack';P.view='eye';}
+      if(k===0){cam.x=0.2;cam.z=1.0;cam.yaw=Math.PI+0.3;cam.pitch=0;}
+      else{const which=k<3?k:XR[k-3],[ex,ez]=k===1?doorE():k===2?doorE2():xrE(which),al=apo()+[0,HALL.HL-1.1,FEED.HL+1.5,XR[0].HL+0.9,XR[1].HL+0.5][k],sd=k===4?0.2:0;
+        cam.x=al*ex-sd*ez;cam.z=al*ez+sd*ex;cam.yaw=Math.atan2(ex,-ez);cam.pitch=k===1?-0.16:0.02;setDoor(which,true);if(k===1)door.v=1;else if(k===2)door2.v=1;else which.st.v=1;}}
+    fresh=true;dirty=true;sync();planTick(1e12);plan.t=0;
+    setTimeout(()=>{document.body.classList.remove('iris');going=0;},90);
+  },170);
+}
+// ---- the compass over the picture: each way out where it is as you turn; the one ahead says its name ----
+const comp={els:[],last:''};
+{const C=$('compass');['The octagon','The pit','The Feeding Room','The Forest','The Rainboa Room'].forEach((t,k)=>{const i=document.createElement('i'),s=svg('svg',{viewBox:'-12 -12 24 24'},SOLID[k](9)),n=document.createElement('span');n.textContent=t;i.append(s,n);C.append(i);comp.els.push(i);});}
+function compassTick(){
+  const C=$('compass'),show=P.room==='oct'&&!xrSession&&!(me.dy<-3);if(C.hidden===show)C.hidden=!show;if(!show)return;
+  const w=whereIs(cam.x,cam.z),A=apo(),E=[null,doorE(),doorE2(),xrFits(XR[0])?xrE(XR[0]):null,xrFits(XR[1])?xrE(XR[1]):null],half=C.clientWidth/2,room=(w.rg+1)>>1,L=[0,HALL.HL+4,FEED.HL+FEED.FD/2,XR[0].HL+XR[0].D/2,XR[1].HL+XR[1].D/2];
+  const key=[cam.x.toFixed(2),cam.z.toFixed(2),cam.yaw.toFixed(3),half].join();if(key===comp.last)return;comp.last=key;
+  let best=-1,bd=0.30;const at=comp.els.map((_,k)=>{let t=null;if(k===0){if(w.rg>0)t=[0,0];}else if(E[k]){if(w.rg===0)t=[E[k][0]*A,E[k][1]*A];else if(room===k&&(w.rg&1))t=[E[k][0]*(A+L[k]),E[k][1]*(A+L[k])];}
+    if(!t)return null;let d=Math.atan2(t[0]-cam.x,-(t[1]-cam.z))-cam.yaw;d-=2*Math.PI*Math.round(d/(2*Math.PI));if(Math.abs(d)<bd){bd=Math.abs(d);best=k;}return d;});
+  comp.els.forEach((e,k)=>{const d=at[k];if(d==null||Math.abs(d)>1.25){e.style.visibility='hidden';return;}e.style.visibility='';e.classList.toggle('front',k===best);e.style.transform=`translateX(${(d*half*0.92-9).toFixed(1)}px)`;});
+}
+// ---- your cart, drawn: tap a set and it becomes the next kind ----
+const setArt=(k,w,h)=>{                                         // a set from the front, middle at 0,0, half size w x h (metres)
+  const g=svg('g'),C=['#5e3519','#17181f','#a9afb8','#c9ba93','#f1efe8','#e0601a'][k],r=(x,y,a,b,f,rx=0.008,c)=>{const e=svg('rect',{x:x-a,y:y-b,width:2*a,height:2*b,rx,fill:f});if(c)e.setAttribute('class',c);return e;};
+  if(k===4){const R=Math.min(w,h);g.append(svg('circle',{r:R,fill:C,class:'case'}),svg('circle',{r:R*0.72,fill:'#22242c'}),svg('circle',{r:R*0.6,fill:'url(#scr)'}));return g;}
+  g.append(r(0,0,w,h,C,k===5?0.045:0.018,'case'));
+  const [cx,cy,a,b]=[[-w*0.17,0,w*0.62,h*0.74],[0,-h*0.12,w*0.8,h*0.64],[-w*0.2,0,w*0.58,h*0.66],[0,-h*0.14,w*0.7,h*0.6],0,[-w*0.17,0,w*0.58,h*0.7]][k];
+  if(k===0||k===5)g.append(r(w*0.78,0,w*0.16,h*0.8,k?'#e6d9b8':'#b9bcc2',0.006));
+  g.append(r(cx,cy,a+0.007,b+0.007,'#0d0e13',0.03),r(cx,cy,a,b,'url(#scr)',0.026));
+  const dot=(x,y,q,f)=>g.append(svg('circle',{cx:x,cy:y,r:q,fill:f}));
+  if(k===0||k===5){dot(w*0.78,-h*0.45,w*0.095,'#23242b');dot(w*0.78,-h*0.02,w*0.075,'#23242b');for(let i=0;i<4;i++)g.append(r(w*0.78,h*(0.32+i*0.11),w*0.11,0.0035,'#3a3024',0));}
+  else if(k===2){for(let i=0;i<3;i++)for(const s of [0.64,0.82])g.append(r(w*s,h*(-0.2+i*0.24),0.009,0.007,'#3c4049',0.002));g.append(r(w*0.73,-h*0.6,w*0.15,h*0.1,'#2fd58a',0.003));}
+  else{dot(k===3?-w*0.38:w*0.82,h*0.74,0.006,k===3?'#2fd58a':'#ff4a35');g.append(r(k===3?w*0.5:-w*0.25,h*0.74,w*(k===3?0.14:0.5),0.008,k===3?'#8f8464':'#30323b',0.004));}
+  return g;};
+let setPick=null;
+function cartPic(){
+  const S=$('cartpic');S.replaceChildren();
+  S.append(svg('defs',{},svg('linearGradient',{id:'scr',x1:0,y1:0,x2:1,y2:1},svg('stop',{offset:0,'stop-color':'#d8ecff'}),svg('stop',{offset:0.5,'stop-color':'#7fb2f2'}),svg('stop',{offset:1,'stop-color':'#3c62c8'}))));
+  if(P.av==='pillar'){const g=svg('linearGradient',{id:'mir',x1:0,x2:1,y1:0,y2:0});for(const [o,c] of [[0,'#5e6cc0'],[0.22,'#e8edf6'],[0.4,'#7d8bd6'],[0.62,'#f4f7fb'],[0.8,'#6b78c6'],[1,'#39458f']])g.append(svg('stop',{offset:o,'stop-color':c}));S.append(svg('defs',{},g),svg('ellipse',{cx:0,cy:0,rx:0.36,ry:0.03,fill:'#0b1138','fill-opacity':0.6}),svg('rect',{x:-0.3,y:-1.95,width:0.6,height:1.95,fill:'url(#mir)'}));return;}
+  const line=(x1,y1,x2,y2,w,c)=>svg('path',{d:`M${x1} ${-y1}L${x2} ${-y2}`,stroke:c,'stroke-width':w,'stroke-linecap':'round',fill:'none'});
+  S.append(svg('ellipse',{cx:0,cy:0.005,rx:0.46,ry:0.025,fill:'#0b1138','fill-opacity':0.55}));
+  for(const x of [-0.36,0.36])S.append(line(x,0.06,x,0.72,0.03,'#8a93a8'),svg('circle',{cx:x,cy:-0.035,r:0.037,fill:'#20222b'}));
+  for(const y of [0.12,0.70])S.append(svg('rect',{x:-0.39,y:-y-0.018,width:0.78,height:0.036,rx:0.012,fill:'#8a93a8'}));
+  S.append(svg('rect',{x:-0.215,y:-0.808,width:0.43,height:0.09,rx:0.008,fill:'#b9bcc2'}),svg('rect',{x:-0.18,y:-0.79,width:0.19,height:0.036,fill:'#23252d'}),svg('rect',{x:0.05,y:-0.786,width:0.1,height:0.028,fill:'#0c1f1c'}));
+  const on=new Set(FILL.slice(0,myCart.n));
+  for(const s of [5,3,4,0,2,1]){
+    const t=STACK[s],k=myCart.styles[s],h=k===4&&s!==5?Math.min(t[3],t[4]):t[4],w=k===4?h:t[3];
+    const y=[1.03,0.27,0.25,1.38,1.41,1.75][s]-(k===4&&s!==5?t[4]-h:0);
+    if(!on.has(s)){S.append(svg('rect',{x:t[0]-t[3],y:-y-t[4],width:2*t[3],height:2*t[4],rx:0.02,fill:'none',stroke:'#8c96d8','stroke-opacity':0.35,'stroke-width':0.008,'stroke-dasharray':'0.03 0.03'}));continue;}
+    const g=svg('g',{class:'set',tabindex:0,role:'button','data-s':s,'aria-label':STYLE_NAMES[k]+'. Swap it for the next kind',transform:`translate(${t[0]} ${-y})`},setArt(k,w,h));S.append(g);}
+  for(const x of [-1,1])S.append(line(0.38*x,0.74,0.50*x,0.66,0.045,'#aeb4be'),line(0.50*x,0.66,0.47*x,0.92,0.045,'#aeb4be'),svg('circle',{cx:0.47*x,cy:-0.97,r:0.075,fill:'#e0601a'}));
+}
+function swapSet(s){myCart.styles[s]=(myCart.styles[s]+1)%6;setPick=s;store.set('cart',myCart);syncCart();dirty=true;const e=$('cartpic').querySelector(`[data-s="${s}"]`);if(e)e.focus({preventScroll:true});}
+$('cartpic').addEventListener('click',e=>{const g=e.target.closest('.set');if(g)swapSet(+g.dataset.s);});
+$('cartpic').addEventListener('keydown',e=>{const g=e.target.closest('.set');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();swapSet(+g.dataset.s);}});
+for(const ev of ['pointerover','focusin'])$('cartpic').addEventListener(ev,e=>{const g=e.target.closest('.set');if(g){setPick=+g.dataset.s;$('setname').textContent=STYLE_NAMES[myCart.styles[setPick]];}});
+$('cartpic').addEventListener('pointerleave',()=>{$('setname').textContent='Tap a set to swap it';});
+for(const [id,d] of [['setless',-1],['setmore',1]])$(id).addEventListener('click',()=>{myCart.n=Math.max(1,Math.min(6,myCart.n+d));store.set('cart',myCart);syncCart();dirty=true;});
+function syncCart(){
+  const pil=P.av==='pillar';$('setsrow').hidden=pil;$('setn').textContent=myCart.n+(myCart.n>1?' sets':' set');$('setless').disabled=myCart.n<=1;$('setmore').disabled=myCart.n>=6;
+  $('setname').textContent=setPick!=null&&FILL.slice(0,myCart.n).includes(setPick)?STYLE_NAMES[myCart.styles[setPick]]:'Tap a set to swap it';cartPic();
+}
+// ---- the first moments: how to get about, until you do ----
+const ways=$('ways');let waysT=0;
+function waysShow(on){ways.classList.toggle('away',!on);clearTimeout(waysT);}
+const waysDone=e=>{if(ways.classList.contains('away'))return;if(e.type==='keydown'&&(e.metaKey||e.ctrlKey||e.altKey))return;clearTimeout(waysT);waysT=setTimeout(()=>waysShow(false),e.type==='keydown'?1600:2600);};
+cv.addEventListener('pointerdown',waysDone);addEventListener('keydown',waysDone);$('joy').addEventListener('pointerdown',waysDone);
+$('brand').addEventListener('click',()=>waysShow(ways.classList.contains('away')));
+addEventListener('keydown',e=>{if((e.key==='m'||e.key==='M')&&!e.metaKey&&!e.ctrlKey&&!e.target.closest('input,select,textarea'))setDrawer(!drawerOpen);});
 syncCart();
+window.__ways=waysShow;
 {const ys=sync;sync=function(){ys();syncCart();};}
 
 // ---------------- online: a relay passes positions, chat and call setup; pictures and voices go browser to browser ----------------
@@ -2354,7 +2550,7 @@ function netUI(msg){
   $('invbtn').hidden=$('talkbtn').hidden=!online;$('chat').hidden=!(online||botShown);
   $('talkbtn').classList.toggle('on',!!talkStream);$('talkbtn').textContent=talkStream?'Talking':'Talk';
   if(msg!=null)$('netinfo').textContent=msg;
-  else if(online){const names=[...peers.values()].map(p=>p.name||'Guest');$('netinfo').textContent=`Room ${roomCode} · `+(names.length?`with ${names.join(', ')}`:'nobody else yet');}
+  else if(online){const names=[...peers.values()].map(p=>p.name||'Guest');$('netinfo').textContent=names.length?`In here with you: ${names.join(', ')}.`:'You are online, with nobody else here yet. Copy the link and send it to someone.';}
   else $('netinfo').textContent=onSite?'':'Online rooms work at linglab.org/funhaus.';
 }
 function chatLine(name,text,sys){
@@ -2928,13 +3124,7 @@ function doorTick(dt){
   if(XR[0].st.v>0)woodLoad();
   for(const r of XR){const tg=xrOn(r)&&(P[r.key]||(r===XR[1]&&snk.open4))?1:0;if(r.st.v!==tg){const st=dt/1.5;r.st.v=tg>r.st.v?Math.min(tg,r.st.v+st):Math.max(tg,r.st.v-st);dirty=true;}}
   autoDoors();
-  // a nudge for anyone standing at a shut door
-  const A=apo(),[ex,ez]=doorE(),[fx,fz]=doorE2(),ok=P.room==='oct'&&me.state==='up'&&P.av!=='pillar';
-  const at=(x,z)=>Math.abs(-cam.x*z+cam.z*x)<doorHW()+0.3&&Math.abs(cam.x*x+cam.z*z-A)<1.6;
-  const near=false&&ok&&at(ex,ez)&&at(fx,fz);   // no hint needed: the doors open as you come up to them
-  if(near!==doorHint){doorHint=near;$('hint').textContent=near?'This mirror is a door: punch it with both fists at once (Q and E together)':hintText;}
 }
-let doorHint=false;const hintText=$('hint').textContent;
 
 // ---------------- the Feeding Room ----------------
 // Live webcams from YouTube (24/7 public streams: wildlife, cities, beaches, airports, trains, the ISS...) and your own
@@ -3538,7 +3728,7 @@ async function dbgPoll(){
   clearTimeout(dbg.poll);if(waiting&&!$('dbg').hidden)dbg.poll=setTimeout(dbgPoll,25000);
 }
 function dbgOpen(on){$('dbg').hidden=!on;if(on){dbgRender();dbgPoll();setTimeout(()=>$('dbgin').focus(),50);}else clearTimeout(dbg.poll);}
-if(DBG){$('dbgrow').hidden=false;$('dbgopen').onclick=()=>{dbgOpen(true);};}
+if(DBG){$('dbgrow').hidden=$('dbgtool').hidden=false;$('dbgopen').onclick=()=>dbgOpen(true);$('dbgtool').onclick=()=>dbgOpen($('dbg').hidden);}
 $('dbgx').onclick=()=>dbgOpen(false);
 $('dbgreload').onclick=()=>{try{localStorage.setItem('funhaus.dbgfix',$('dbgreload').dataset.sha);}catch(e){}location.reload();};
 $('dbgf').onsubmit=async ev=>{
@@ -3727,11 +3917,11 @@ function botSay(text){if(el){elTyped=text;try{el.sendUserMessage(text);}catch(e)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening)stopListening();});   // never leave the mic on
 
 function botUI(){
-  $('botbtn').textContent=bot.on?'Send Rerun away':'Bring in Rerun, a sparring bot';$('botbtn').classList.toggle('on',bot.on);
+  $('botbtn').textContent=bot.on?'Send Rerun away':'Bring in Rerun';$('botbtn').classList.toggle('on',bot.on);
   $('speakbtn').hidden=!bot.on;
   $('speakbtn').textContent=elHost?(el?'Stop talking':elBusy?'Connecting…':'Talk live'):listening?'Listening… (tap to stop)':'Speak to it';
   $('speakbtn').classList.toggle('on',listening||!!el);
-  $('botinfo').textContent=bot.on?(bot.mood==='calm'?'calm':'wants to box')+(el?(elMode==='speaking'?' · talking':' · listening to you'):'')+(online?' · only you see it':''):'';
+  $('botinfo').textContent=bot.on?(bot.mood==='calm'?'is being good':'wants to box')+(el?(elMode==='speaking'?', and is talking':', and is listening to you'):'')+(online?'. Only you can see it':''):'';
   botShown=bot.on;$('chat').hidden=!(online||bot.on);
 }
 function botToggle(){
@@ -3824,8 +4014,8 @@ async function toggleVR(){
     xrSession=s;
     s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl,{framebufferScaleFactor:Math.max(0.4,Math.min(1,P.auto?0.75:P.scale)),antialias:false,depth:false})});
     try{xrRef=await s.requestReferenceSpace('local-floor');xrFloor=0;}catch(e){xrRef=await s.requestReferenceSpace('local');xrFloor=1.6;}
-    xrOff=null;xrLast=0;$('vrbtn').textContent='Exit VR';$('vrbtn').classList.add('on');note('');
-    s.addEventListener('end',()=>{xrSession=null;$('vrbtn').textContent='VR';$('vrbtn').classList.remove('on');cam.pitch=0;resize=true;dirty=true;fresh=true;});
+    xrOff=null;xrLast=0;$('vrbtn').classList.add('on');note('');
+    s.addEventListener('end',()=>{xrSession=null;$('vrbtn').classList.remove('on');cam.pitch=0;resize=true;dirty=true;fresh=true;});
     s.requestAnimationFrame(onXRFrame);
   }catch(e){xrSession=null;note('VR could not start here. Claude\'s viewer blocks it; open linglab.org/funhaus in your headset\'s browser.');}
 }
