@@ -177,7 +177,7 @@ label.s b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 label.s input{grid-column:1/-1}
 select{width:100%;font-size:16px;border:0;border-radius:5px;background:rgba(255,255,255,.10);padding:8px 10px;min-height:38px}
 select option{color:#141a45;background:#fff}
-.phys{display:grid;gap:10px;font-size:14.5px;line-height:1.45;color:var(--mute)}.phys strong{color:var(--ink);font-weight:500}
+.phys{display:grid;align-content:start;gap:10px;font-size:14.5px;line-height:1.45;color:var(--mute)}.phys strong{color:var(--ink);font-weight:500}
 .sw{display:flex;gap:3px}.sw div{flex:1;text-align:center;font-size:13px;color:var(--mute)}.sw i{display:block;height:26px;margin-bottom:3px}
 
 /* ---- talking ---- */
@@ -2090,10 +2090,10 @@ function onIR(e){
   const buf=actx.createBuffer(2,L.length,actx.sampleRate);buf.copyToChannel(L,0);buf.copyToChannel(R,1);
   const nx=1-cur,t=actx.currentTime;conv[nx].buffer=buf;
   cg[nx].gain.setTargetAtTime(1,t,0.12);cg[cur].gain.setTargetAtTime(0,t,0.12);cur=nx;
-  const f=x=>x==null?'>3 s':x.toFixed(1)+' s';
+  const f=x=>x==null?'over 3 s':x.toFixed(1)+' s';
   $('rtq').textContent='A clap rings for '+f(rt[1])+' in here.';
   const ball=P.room==='ball';
-  $('acou').innerHTML=`<strong>Acoustics.</strong> Reverb time ${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz, ${f(rt[2])} at 4 kHz. The direct sound and early echoes are computed every frame from exact reflection geometry and played through live delay lines, so they follow you without lag. The reverb tail comes from 3,000 sound rays traced through the room and is rebuilt when you change the room or settle somewhere new. Walls are ${ball?'mirror tiles on a hard shell':P.room==='screens'?(P.walls==='crt'?'stacked CRT sets (lumpy, so they scatter sound)':'glass-fronted panels'):'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
+  $('acou').innerHTML=`A clap dies away in <strong>${f(rt[0])} at 250 Hz, ${f(rt[1])} at 1 kHz and ${f(rt[2])} at 4 kHz</strong>. The direct sound and early echoes are computed every frame from exact reflection geometry and played through live delay lines, so they follow you without lag. The reverb tail comes from 3,000 sound rays traced through the room and is rebuilt when you change the room or settle somewhere new. Walls are ${ball?'mirror tiles on a hard shell':P.room==='screens'?(P.walls==='crt'?'stacked CRT sets (lumpy, so they scatter sound)':'glass-fronted panels'):'6 mm glass'}, the floor is ${P.mf?'mirror glass':'wood'}${ball?'':', the ceiling '+(P.mc?'mirror glass':'plaster')}. Each echo reaches your two ears with the time and level difference set by its direction.`+
     (ball?` The tiles are far smaller than sound wavelengths (8 cm to 1.4 m), so to sound the ball is a smooth curved shell that focuses echoes back toward its centre. Only tiles near wavelength size scatter the high band.`:'');
   if(wkPend){wkPend=false;requestTail();}
 }
