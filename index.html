@@ -4,8 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Funhaus</title>
-<meta name="claude:search" content="Funhaus: a walkable, real-time ray-traced octagonal room whose walls are glass mirrors (floor and ceiling can be mirrored too), where there is a second room, an inside-out mirror ball lined with about a million small tilted mirror tiles; and there is room acoustics: sound rays traced through the same geometry give a binaural echo response; there is a screen room whose walls are stacked CRTs or flat video panels, with you as a mirror pillar; it runs in VR headsets through WebXR; up to 8 people can share a room online, each as their own customizable cart of CRT sets with robot boxing arms that can knock other carts over (their sets spill and get stacked back on), a talking sparring bot, a door to a mirrored hallway and a pit open to a moving cloud sky, with text chat and spatial voice; you move as a rolling cart stacked with old CRT televisions of different makes, each facing a different way and all showing a camera feed, a video or video feedback. Each reflection uses back-silvered glass optics (Fresnel, silver backing, iron-tinted glass, flatness error), so successive images dim and turn green. Drag to look, walk with keys or an on-screen joystick, and tune the glass in a workshop panel. Also called an infinity mirror room or kaleidoscope room.">
+<meta name="claude:search" content="Funhaus: a walkable house of mirrors, ray-traced live in the browser. An eight-sided room of back-silvered glass (Fresnel, iron tint, silver loss, flatness error) hung with lit solids: a blue sphere, an amber cube, a green cone and a rainbow arch mark four doors, down mirrored halls, to the pit (a mirrored shaft with rings of light, a glass roof and a ledge to fall off, on to the Shred Hole), the Feeding Room (hundreds of stacked CRT sets under a dome, tuned to live webcams), the Forest (a meditation room of screens round a moss island in still water) and the Rainboa Room (182 inflatable clown dolls to punch, a ceiling that comes down as a press, and rainbow boas that swarm out to the pit). Also a mirror ball seen from inside, lined with small tilted tiles, and a room walled with screens where you are a mirror pillar. You are a rolling cart stacked with old CRT televisions showing your camera, a video or video feedback, with boxing arms. Up to 8 people share a room online, with text chat and spatial voice; Rerun is a sparring robot who talks back. Room acoustics are ray-traced through the same geometry. Runs in VR headsets through WebXR. A floor plan in a walnut drawer takes you to each room; a workshop holds the glass, room and picture controls. Also called an infinity mirror room, a funhouse or a kaleidoscope room.">
+<meta name="description" content="A house of mirrors you can walk around, ray-traced as you go: a mirrored octagon, a deep pit, a room of live webcams, a forest and a room of clowns to punch. Up to eight people can share it.">
+<meta property="og:title" content="Funhaus">
+<meta property="og:description" content="A house of mirrors you can walk around, ray-traced as you go: a mirrored octagon, a deep pit, a room of live webcams, a forest and a room of clowns to punch. Up to eight people can share it.">
+<meta property="og:image" content="https://linglab.org/funhaus/assets/share.jpg">
+<meta property="og:url" content="https://linglab.org/funhaus/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#121b52">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2316226f'/%3E%3Ccircle cx='20' cy='20' r='10.5' fill='%235aa8ff'/%3E%3Crect x='34.500' y='10.500' width='19' height='19' fill='%23ffb324'/%3E%3Cpath d='M20 33.500L31.500 52.500H8.500z' fill='%233fd06c'/%3E%3Cg fill='none' stroke-width='2.700'%3E%3Cpath d='M33 51a11 11 0 0 1 22 0' stroke='%23f0442e'/%3E%3Cpath d='M35.6 51a8.4 8.4 0 0 1 16.8 0' stroke='%23ffb324'/%3E%3Cpath d='M38.2 51a5.8 5.8 0 0 1 11.6 0' stroke='%233fd06c'/%3E%3Cpath d='M40.8 51a3.2 3.2 0 0 1 6.4 0' stroke='%235aa8ff'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preload" href="assets/jost.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Jost;src:url(assets/jost.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -1696,7 +1703,7 @@ async function toggleFS(){
 $('fsbtn').addEventListener('click',toggleFS);
 const fsChange=()=>{if(realFS&&!(document.fullscreenElement||document.webkitFullscreenElement)){realFS=false;setFS(false);}};
 document.addEventListener('fullscreenchange',fsChange);document.addEventListener('webkitfullscreenchange',fsChange);
-addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.metaKey||e.ctrlKey||e.altKey)return;if(e.key==='f'||e.key==='F')toggleFS();else if(e.key==='Escape'&&document.body.classList.contains('fs')&&!realFS)setFS(false);
   else if(e.key==='Escape'&&drawerOpen){const inside=tray.contains(document.activeElement);setDrawer(false);if(inside)pull.focus();}});
 
 if(!gl){$('err').style.display='grid';}else{
@@ -1710,6 +1717,11 @@ function ready(o,wait){
   if(o.u)return true;if(!wait&&par&&!gl.getProgramParameter(o.p,par.COMPLETION_STATUS_KHR))return false;
   if(!gl.getProgramParameter(o.p,gl.LINK_STATUS))throw new Error((gl.getShaderInfoLog(o.a)||'')+(gl.getShaderInfoLog(o.b)||'')+(gl.getProgramInfoLog(o.p)||''));
   o.u={};const n=gl.getProgramParameter(o.p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(o.p,i);o.u[a.name.replace('[0]','')]=gl.getUniformLocation(o.p,a.name);}return true;}
+// the graphics card can drop a page (a phone that has been away does it): load it again, and if that keeps happening, ask first
+cv.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();let last=0;try{last=+sessionStorage.getItem('funhaus.lost')||0;sessionStorage.setItem('funhaus.lost',Date.now());}catch(x){}
+  const again=Date.now()-last<90000,E=$('err');E.style.display='grid';E.innerHTML=again?'<div><p>The graphics card keeps dropping this page. Close a few other tabs, then load it again.</p><button class="k go">Load it again</button></div>':'<p>The graphics card dropped the page. Loading it again.</p>';
+  if(again)E.querySelector('button').onclick=()=>location.reload();else setTimeout(()=>location.reload(),900);});
 const vao=gl.createVertexArray(),tri=()=>{gl.bindVertexArray(vao);gl.drawArrays(gl.TRIANGLES,0,3);};
 // the tracer has a version for each kind of room, so none carries the others' weight
 const TR={},modeNow=()=>P.room==='ball'?1:P.room==='screens'?2:0,tracer=m=>TR[m]||(TR[m]=build('#define MODE '+m+'\n'+TRACE));
@@ -1841,9 +1853,10 @@ function finish(still){
 const jit=[0,0];
 
 // camera
-const cam={x:0.2,z:1.0,yaw:Math.PI+0.3,pitch:-0.08};
+const startYaw=()=>Math.PI+(innerWidth<innerHeight*0.8?0.05:0.3);           // on a tall screen, square on to the door
+const cam={x:0.2,z:1.0,yaw:startYaw(),pitch:-0.08};
 const keys=new Set();
-addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault();}});
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)){keys.add(k);e.preventDefault();}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
 let drag=null;
@@ -2468,7 +2481,7 @@ function goTo(k){
     const was=P.room;Object.assign(me,{state:'up',tilt:0,tv:0,bal:0,vx:0,vz:0,wob:0});me.rig=mkRig();
     if(typeof k==='string'){P.room=k;if(k==='screens'){P.av='pillar';P.view='orbit';}else{P.av='stack';P.view='eye';}cam.x=0.4;cam.z=1.4;cam.yaw=0.3;cam.pitch=k==='ball'?0.12:-0.04;}
     else{if(was!=='oct'){P.room='oct';P.av='stack';P.view='eye';}
-      if(k===0){cam.x=0.2;cam.z=1.0;cam.yaw=Math.PI+0.3;cam.pitch=0;}
+      if(k===0){cam.x=0.2;cam.z=1.0;cam.yaw=startYaw();cam.pitch=0;}
       else{const which=k<3?k:XR[k-3],[ex,ez]=k===1?doorE():k===2?doorE2():xrE(which),al=apo()+[0,HALL.HL-1.1,FEED.HL+1.5,XR[0].HL+0.9,XR[1].HL+0.5][k],sd=k===4?0.2:0;
         cam.x=al*ex-sd*ez;cam.z=al*ez+sd*ex;cam.yaw=Math.atan2(ex,-ez);cam.pitch=k===1?-0.16:0.02;setDoor(which,true);if(k===1)door.v=1;else if(k===2)door2.v=1;else which.st.v=1;}}
     fresh=true;dirty=true;sync();planTick(1e12);plan.t=0;
@@ -3080,10 +3093,10 @@ function tiltRot(v,fd,a){const ax=[fd[1],0,-fd[0]],c=Math.cos(a),s=Math.sin(a),d
   const cr=[ax[1]*v[2]-ax[2]*v[1],ax[2]*v[0]-ax[0]*v[2],ax[0]*v[1]-ax[1]*v[0]];
   return [v[0]*c+cr[0]*s+ax[0]*d*(1-c),v[1]*c+cr[1]*s+ax[1]*d*(1-c),v[2]*c+cr[2]*s+ax[2]*d*(1-c)];}
 addEventListener('keydown',e=>{
-  if(e.target.closest('input,select,textarea')||e.repeat)return;
+  if(e.target.closest('input,select,textarea')||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
   const k=e.key.toLowerCase();
   if(k==='q')punch('l');else if(k==='e')punch('r');
-  else if(k===' '){e.preventDefault();standUp();}
+  else if(k===' '&&!e.target.closest('button,a,[role=button]')){e.preventDefault();standUp();}
   else if(k==='v'&&bot.on){if(elHost){if(el)elStop();else elStart();}else listen();}
 });
 for(const [id,side] of [['punchl','l'],['punchr','r']])$(id).addEventListener('pointerdown',e=>{e.preventDefault();punch(side);});

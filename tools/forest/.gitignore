@@ -1,0 +1,7 @@
+*.exr
+*.png
+*.so
+*.npy
+*.log
+.venv/
+__pycache__/
