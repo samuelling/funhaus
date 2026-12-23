@@ -690,7 +690,7 @@ void setSkin(){
     else{vec2 c,sh;float rc,rec,bul;scrLayout(bK,bH,c,sh,rc,rec,bul);vec2 sv=L.xy-c;suv=vec2(0.5-sv.x/(2.*sh.x),0.5+sv.y/(2.*sh.y));sa=sh.x/sh.y;wm=2.*sh.x;}
     surf(GLASS,wn,vec3(0.),1.,0.);hE=screenEmit(suv,sa,true,bK==4,wm);hL=gFM==0?0.:1.;return;}
   if(k==14||k==20||k==15){surf(LAMP,wn,vec3(0.),0.,0.);hE=k==14?vec3(3.,0.15,0.05):k==20?mix(vec3(0.004,0.012,0.012),vec3(0.35,1.9,1.5),vfd(L.xy)):vec3(0.25,2.4,0.7)*0.7;return;}
-  if(k==7){surf(METAL,wn,vec3(0.86,0.86,0.88),1.,0.012);return;}
+  if(k==7){surf(METAL,wn,vec3(0.86,0.86,0.88),1.,hCart<0?0.3:0.012);return;}   // satin on the hundreds in the stacks: sharp trim that thin only sparkles
   vec3 a=vec3(0.03);float co=0.,ro_=0.3;
   if(k==1){                                                    // walnut veneer, its grain running along each panel
     vec3 r=abs(L)/max(bH,vec3(1e-3));vec2 g=r.x>r.y&&r.x>r.z?L.zy:r.y>r.z?L.xz:L.xy;float t=0.;
@@ -1360,7 +1360,7 @@ void main(){
     vec3 c=hE;float F=hC>0.?schl(dot(-rd,hN),0.04)*hC:0.;bool go=false;vec3 r=reflect(rd,hN);
     if(hT==MATT){c+=hA*light(p,hN);if(hC>0.){if(gTrace&&b<6)go=true;else c=c*(1.-F)+F*env(p,r,hR);}}
     else if(hT==GLASS){if(b<4&&F*lum(thr)>0.012)go=true;else c=c*(1.-F)+F*env(p,r,0.03);}
-    else if(hT==METAL){vec3 k=hA+(1.-hA)*pow(1.-sat(dot(-rd,hN)),5.);if(b<6){thr*=k;go=true;F=1.;c=vec3(0.);}else c=k*env(p,r,hR+0.02);}
+    else if(hT==METAL){vec3 k=hA+(1.-hA)*pow(1.-sat(dot(-rd,hN)),5.);if(b<6&&hR<0.1){thr*=k;go=true;F=1.;c=vec3(0.);}else c=k*env(p,r,hR+0.02);}
 #if MODE==0
     if(rg<=1||rg==3||rg==5||rg==7)
 #endif
